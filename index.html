@@ -8,7 +8,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <!-- Google Fonts: Plus Jakarta Sans & Inter -->
+  <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -24,40 +24,38 @@
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     .fade-in { animation: fadeIn 0.2s ease-out; }
     @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(5px); }
+      from { opacity: 0; transform: translateY(4px); }
       to { opacity: 1; transform: translateY(0); }
     }
   </style>
 </head>
 <body class="min-h-screen flex flex-col items-center bg-slate-100 text-slate-800 overflow-x-hidden">
-
-  <!-- Container Mobile-First -->
+  <!-- Mobile-first container -->
   <div id="app" class="w-full max-w-lg min-h-screen bg-slate-50 shadow-xl flex flex-col relative overflow-x-hidden"></div>
 
-  <!-- Toast Notification -->
-  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-medium shadow-lg max-w-[90vw]">
+  <!-- Toast notification -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-semibold shadow-lg max-w-[90vw] text-center">
     <span id="toast-msg" class="break-words"></span>
   </div>
 
-  <!-- Modal Preview Gambar -->
-  <div id="image-modal" class="fixed inset-0 z-50 hidden bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl fade-in">
-      <div class="flex items-center justify-between px-4 py-3 border-b border-slate-100">
-        <h3 id="image-modal-title" class="text-sm font-bold text-slate-800 truncate pr-2">Preview Dokumen</h3>
-        <button onclick="closeImageModal()" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
+  <!-- Modal preview image / PDF -->
+  <div id="preview-modal" class="fixed inset-0 z-50 hidden bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl fade-in flex flex-col max-h-[90vh]">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-slate-100 gap-2">
+        <div class="min-w-0">
+          <h3 id="preview-title" class="text-sm font-bold text-slate-900 truncate">Preview</h3>
+          <p id="preview-subtitle" class="text-[11px] text-slate-500 truncate"></p>
+        </div>
+        <button onclick="closePreviewModal()" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 shrink-0" aria-label="Tutup">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
-      <div id="image-modal-body" class="p-3 bg-slate-50 flex flex-col items-center justify-center max-h-[70vh] overflow-auto">
-        <img id="image-modal-src" src="" alt="Bukti" class="max-w-full max-h-[65vh] rounded-lg object-contain" />
-      </div>
-      <div id="image-modal-footer" class="px-4 py-3 border-t border-slate-100 flex items-center justify-end gap-2 flex-wrap">
-        <button onclick="closeImageModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-white text-xs font-semibold hover:bg-slate-700">Tutup</button>
-      </div>
+      <div id="preview-body" class="p-3 bg-slate-50 flex-1 overflow-auto flex flex-col items-center justify-center min-h-[220px]"></div>
+      <div id="preview-footer" class="px-4 py-3 border-t border-slate-100 flex items-center justify-end gap-2 flex-wrap"></div>
     </div>
   </div>
 
-  <!-- Modal Konfirmasi -->
+  <!-- Modal konfirmasi hapus -->
   <div id="confirm-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-xs w-full p-5 shadow-2xl fade-in">
       <div class="w-11 h-11 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-3">
@@ -73,108 +71,170 @@
   </div>
 
   <script>
-    // =========================================================
-    // 1. KONSTANTA, UTILITAS & DATA AWAL
-    // =========================================================
-    const STORAGE_KEY = 'sofunhappy_data_v1';
+    const STORAGE_KEY = 'sofunhappy_tracker_v1';
+
+    function uid(prefix) {
+      return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    }
 
     function getTodayStr() {
       const d = new Date();
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }
 
-    function getDaysAgoStr(days) {
+    function getOffsetDateStr(days) {
       const d = new Date();
-      d.setDate(d.getDate() - days);
+      d.setDate(d.getDate() + days);
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }
 
-    function createDummyData() {
+    function createInitialData() {
       const today = getTodayStr();
-      const d5 = getDaysAgoStr(5);
-      const d10 = getDaysAgoStr(10);
-      const d18 = getDaysAgoStr(18);
       return {
         accounts: [
-          { id: 'acc-1', bank: 'BCA Utama', number: '1234567890', jenis: 'Tabungan Transaksi', initialBalance: 5000000 },
-          { id: 'acc-2', bank: 'Mandiri Gaji', number: '987654321012', jenis: 'Tabungan Rutin', initialBalance: 3500000 }
+          { id: 'acc-1', bank: 'Bank BCA Utama', jenis: 'Tabungan Transaksi', number: '1234567890', initialBalance: 5000000, proofImage: '', proofUpdatedAt: '' },
+          { id: 'acc-2', bank: 'Bank Mandiri Gaji', jenis: 'Tabungan Rutin', number: '987654321012', initialBalance: 10000000, proofImage: '', proofUpdatedAt: '' }
         ],
         incomes: [
-          { id: 'inc-1', date: d18, amount: 15000000, accountId: 'acc-2', note: 'Gaji Bulanan Suami', image: '' },
-          { id: 'inc-2', date: d5, amount: 2500000, accountId: 'acc-1', note: 'Bonus Proyek Sampingan', image: '' }
+          { id: 'inc-1', date: getOffsetDateStr(-12), amount: 15000000, accountId: 'acc-2', note: 'Gaji Bulanan', image: '' },
+          { id: 'inc-2', date: getOffsetDateStr(-4), amount: 1750000, accountId: 'acc-1', note: 'Bonus Proyek', image: '' }
         ],
         expenses: [
-          { id: 'exp-1', date: d10, amount: 3200000, accountId: 'acc-2', note: 'Belanja Dapur & Bulanan', image: '' },
-          { id: 'exp-2', date: today, amount: 450000, accountId: 'acc-1', note: 'Token Listrik & Internet', image: '' }
+          { id: 'exp-1', date: getOffsetDateStr(-7), amount: 2450000, accountId: 'acc-1', note: 'Belanja Dapur Bulanan', image: '' },
+          { id: 'exp-2', date: today, amount: 450000, accountId: 'acc-1', note: 'Token Listrik & WiFi', image: '' }
         ],
         plans: [
-          { id: 'pln-1', title: 'Beli Air Fryer Baru', amount: 850000, deadline: getDaysAgoStr(-7), status: 'Unpaid', needApproval: 'Iya', approvalStatus: 'Menunggu Approval', wifeNote: '' },
-          { id: 'pln-2', title: 'Servis Rutin Motor', amount: 250000, deadline: getDaysAgoStr(-3), status: 'Unpaid', needApproval: 'Tidak', approvalStatus: '-', wifeNote: '' }
+          { id: 'pln-1', title: 'Beli Air Fryer Baru', amount: 850000, sumberDanaId: 'acc-1', deadline: getOffsetDateStr(7), status: 'Unpaid', needApproval: 'Iya', approvalStatus: 'Pending', wifeNote: '' },
+          { id: 'pln-2', title: 'Servis Rutin Motor', amount: 250000, sumberDanaId: 'acc-2', deadline: getOffsetDateStr(3), status: 'Unpaid', needApproval: 'Tidak', approvalStatus: 'Approved', wifeNote: '' }
         ],
         debts: [
           { id: 'dbt-1', title: 'Cicilan KPR Rumah', type: 'KPR', amount: 245000000, status: 'Berjalan Bulanan' },
           { id: 'dbt-2', title: 'Kredit Kendaraan', type: 'KAB', amount: 32000000, status: 'Berjalan Bulanan' }
         ],
         notes: [
-          { id: 'nte-1', text: 'Jangan lupa sisihkan uang sekolah anak bulan depan ya Yah.', reply: 'Siap Ma, sudah masuk rencana.', checked: true, createdAt: d5 },
-          { id: 'nte-2', text: 'Tolong upload bukti transfer belanja bulanan minggu ini.', reply: '', checked: false, createdAt: today }
+          { id: 'nte-1', text: 'Jangan lupa upload bukti transfer belanja bulanan ya.', reply: 'Siap Ma, sudah terupload.', checked: true, createdAt: getOffsetDateStr(-3) },
+          { id: 'nte-2', text: 'Cek sisa saldo tabungan rutin sebelum akhir bulan.', reply: '', checked: false, createdAt: today }
         ],
-        documents: [
-          { id: 'doc-1', title: 'Kartu Keluarga (Scan)', category: 'Arsip', note: 'Simpanan cadangan arsip keluarga', image: '', date: d10, uploadedBy: 'Suami' }
-        ]
+        documents: []
       };
     }
 
     function normalizeData(raw) {
-      if (!raw || typeof raw !== 'object') return createDummyData();
-      return {
-        accounts: Array.isArray(raw.accounts) ? raw.accounts.map(a => ({
-          id: a.id || uid('acc'),
-          bank: String(a.bank || 'Bank').slice(0, 16),
-          number: String(a.number || '').replace(/\D/g, '').slice(0, 20),
-          jenis: (a.jenis === 'Tabungan Rutin') ? 'Tabungan Rutin' : 'Tabungan Transaksi',
-          initialBalance: Number(a.initialBalance) || 0,
-          proofImage: a.proofImage || '',
-          proofUpdatedAt: a.proofUpdatedAt || ''
-        })) : [],
-        incomes: Array.isArray(raw.incomes) ? raw.incomes : [],
-        expenses: Array.isArray(raw.expenses) ? raw.expenses : [],
-        plans: Array.isArray(raw.plans) ? raw.plans : [],
-        debts: Array.isArray(raw.debts) ? raw.debts : [],
-        notes: Array.isArray(raw.notes) ? raw.notes : [],
-        documents: Array.isArray(raw.documents) ? raw.documents.map(d => ({
-          ...d,
-          category: d.category || 'Arsip',
-          uploadedBy: d.uploadedBy || 'Suami',
-          fileType: d.fileType || (d.image && String(d.image).startsWith('data:application/pdf') ? 'pdf' : (d.image ? 'image' : '')),
-          fileName: d.fileName || '',
-          fileSize: d.fileSize || ''
-        })) : []
-      };
+      const fallback = createInitialData();
+      if (!raw || typeof raw !== 'object') return fallback;
+
+      const accounts = Array.isArray(raw.accounts) ? raw.accounts.map(a => ({
+        id: a.id || uid('acc'),
+        bank: String(a.bank || 'Rekening').slice(0, 50),
+        jenis: a.jenis === 'Tabungan Rutin' ? 'Tabungan Rutin' : 'Tabungan Transaksi',
+        number: String(a.number || '').replace(/\D/g, '').slice(0, 20),
+        initialBalance: Number(a.initialBalance) || 0,
+        proofImage: a.proofImage || '',
+        proofUpdatedAt: a.proofUpdatedAt || ''
+      })) : fallback.accounts;
+
+      const defaultAccId = accounts[0]?.id || '';
+
+      const incomes = Array.isArray(raw.incomes) ? raw.incomes.map(i => ({
+        id: i.id || uid('inc'),
+        date: i.date || getTodayStr(),
+        amount: Number(i.amount) || 0,
+        accountId: i.accountId || defaultAccId,
+        note: String(i.note || '').slice(0, 30),
+        image: i.image || ''
+      })) : fallback.incomes;
+
+      const expenses = Array.isArray(raw.expenses) ? raw.expenses.map(e => ({
+        id: e.id || uid('exp'),
+        date: e.date || getTodayStr(),
+        amount: Number(e.amount) || 0,
+        accountId: e.accountId || defaultAccId,
+        note: String(e.note || '').slice(0, 30),
+        image: e.image || ''
+      })) : fallback.expenses;
+
+      const plans = Array.isArray(raw.plans) ? raw.plans.map(p => {
+        const needApproval = p.needApproval === 'Tidak' ? 'Tidak' : 'Iya';
+        let approvalStatus = p.approvalStatus;
+        if (approvalStatus === 'Disetujui') approvalStatus = 'Approved';
+        if (approvalStatus === 'Ditolak') approvalStatus = 'Rejected';
+        if (approvalStatus === 'Menunggu Approval') approvalStatus = 'Pending';
+        if (!approvalStatus) approvalStatus = needApproval === 'Iya' ? 'Pending' : 'Approved';
+        return {
+          id: p.id || uid('pln'),
+          title: String(p.title || '').slice(0, 30),
+          amount: Number(p.amount) || 0,
+          sumberDanaId: p.sumberDanaId || '',
+          deadline: p.deadline || getTodayStr(),
+          status: p.status === 'Done' ? 'Done' : 'Unpaid',
+          needApproval,
+          approvalStatus,
+          wifeNote: String(p.wifeNote || '').slice(0, 120)
+        };
+      }) : fallback.plans;
+
+      const debts = Array.isArray(raw.debts) ? raw.debts.map(d => ({
+        id: d.id || uid('dbt'),
+        title: String(d.title || '').slice(0, 30),
+        type: ['KPR', 'KAB', 'Pinjol', 'Lainnya'].includes(d.type) ? d.type : 'Lainnya',
+        amount: Number(d.amount) || 0,
+        status: ['Berjalan Bulanan', 'Waiting', 'On Progress', 'Done'].includes(d.status) ? d.status : 'Waiting'
+      })) : fallback.debts;
+
+      const notes = Array.isArray(raw.notes) ? raw.notes.map(n => ({
+        id: n.id || uid('nte'),
+        text: String(n.text || '').slice(0, 100),
+        reply: String(n.reply || '').slice(0, 100),
+        checked: Boolean(n.checked),
+        createdAt: n.createdAt || getTodayStr()
+      })) : fallback.notes;
+
+      const documents = Array.isArray(raw.documents) ? raw.documents.map(d => {
+        const fileData = d.fileData || d.image || '';
+        const isPdf = d.fileType === 'pdf' || String(fileData).startsWith('data:application/pdf');
+        return {
+          id: d.id || uid('doc'),
+          title: String(d.title || 'Dokumen').slice(0, 40),
+          category: String(d.category || 'Arsip'),
+          note: String(d.note || '').slice(0, 100),
+          uploadedBy: d.uploadedBy === 'Istri' ? 'Istri' : 'Suami',
+          fileData,
+          fileType: isPdf ? 'pdf' : (fileData ? 'image' : ''),
+          fileName: String(d.fileName || ''),
+          fileSize: String(d.fileSize || ''),
+          date: d.date || getTodayStr()
+        };
+      }) : [];
+
+      return { accounts, incomes, expenses, plans, debts, notes, documents };
     }
 
     function loadData() {
       try {
-        const str = localStorage.getItem(STORAGE_KEY);
-        if (str) return normalizeData(JSON.parse(str));
-      } catch (e) {
-        console.warn('Data localStorage rusak, menggunakan data awal:', e);
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return normalizeData(null);
+        return normalizeData(JSON.parse(raw));
+      } catch (err) {
+        console.warn('Gagal memuat localStorage:', err);
+        return normalizeData(null);
       }
-      const dummy = createDummyData();
-      saveData(dummy);
-      return dummy;
     }
 
-    function saveData(dataObj = state.data) {
+    function saveData() {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(dataObj));
-      } catch (e) {
-        showToast('Penyimpanan penuh! Gunakan gambar lebih kecil.');
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data));
+      } catch (err) {
+        showToast('Penyimpanan penuh! Hapus beberapa file/gambar lama.');
       }
     }
 
-    function uid(prefix) {
-      return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
 
     function formatRupiah(num) {
@@ -182,323 +242,145 @@
       return 'Rp ' + n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
     }
 
-    function formatNumberDots(str) {
-      const digits = String(str).replace(/\D/g, '');
+    function formatDots(val) {
+      const digits = String(val || '').replace(/\D/g, '');
       return digits ? digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '';
     }
 
-    function parseDots(str) {
-      return Number(String(str || '').replace(/\D/g, '')) || 0;
-    }
-
-    function handleNominalInput(el) {
-      el.value = formatNumberDots(el.value);
-    }
-
-    function handleNumericOnly(el, maxLen = 20) {
-      el.value = el.value.replace(/\D/g, '').slice(0, maxLen);
-    }
-
-    function escapeHtml(text) {
-      const div = document.createElement('div');
-      div.textContent = text == null ? '' : String(text);
-      return div.innerHTML;
+    function parseDots(val) {
+      return Number(String(val || '').replace(/\D/g, '')) || 0;
     }
 
     function formatDateID(dateStr) {
       if (!dateStr) return '-';
-      const p = String(dateStr).split('-');
-      if (p.length !== 3) return dateStr;
+      const parts = String(dateStr).split('-');
+      if (parts.length !== 3) return dateStr;
       const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-      return `${parseInt(p[2], 10)} ${months[parseInt(p[1], 10) - 1] || p[1]} ${p[0]}`;
+      return `${parseInt(parts[2], 10)} ${months[parseInt(parts[1], 10) - 1] || parts[1]} ${parts[0]}`;
     }
 
-    function formatDateTimeID(dateObj = new Date()) {
-      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-      const day = dateObj.getDate();
-      const month = months[dateObj.getMonth()] || '';
-      const year = dateObj.getFullYear();
-      const hh = String(dateObj.getHours()).padStart(2, '0');
-      const mm = String(dateObj.getMinutes()).padStart(2, '0');
-      return `${day} ${month} ${year}, ${hh}:${mm}`;
+    function formatDateTimeID(isoStr) {
+      if (!isoStr) return '-';
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return isoStr;
+      return d.toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
     }
 
-    function showToast(msg) {
-      const t = document.getElementById('toast');
-      const m = document.getElementById('toast-msg');
-      if (!t || !m) return;
-      m.textContent = msg;
-      t.classList.remove('hidden');
-      clearTimeout(window._toastTimer);
-      window._toastTimer = setTimeout(() => t.classList.add('hidden'), 2600);
-    }
-
-    function openImageModal(src, title) {
-      if (!src) return;
-      document.getElementById('image-modal-title').textContent = title || 'Preview Gambar';
-      const body = document.getElementById('image-modal-body');
-      const footer = document.getElementById('image-modal-footer');
-      if (body) {
-        body.innerHTML = `<img id="image-modal-src" src="${src}" alt="Bukti" class="max-w-full max-h-[65vh] rounded-lg object-contain" />`;
-      }
-      if (footer) {
-        footer.innerHTML = `<button onclick="closeImageModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-white text-xs font-semibold hover:bg-slate-700">Tutup</button>`;
-      }
-      document.getElementById('image-modal').classList.remove('hidden');
-      if (window.lucide) lucide.createIcons();
-    }
-
-    function openDocModal(id) {
-      const doc = state.data.documents.find(d => d.id === id);
-      if (!doc || !doc.image) return;
-      const isPdf = doc.fileType === 'pdf' || String(doc.image).startsWith('data:application/pdf');
-      if (!isPdf) {
-        return openImageModal(doc.image, doc.title);
-      }
-      document.getElementById('image-modal-title').textContent = doc.title || 'Preview PDF';
-      const body = document.getElementById('image-modal-body');
-      const footer = document.getElementById('image-modal-footer');
-      const safeName = escapeHtml(doc.fileName || `${doc.title || 'dokumen'}.pdf`);
-      const safeSize = doc.fileSize ? ` • ${escapeHtml(doc.fileSize)}` : '';
-      if (body) {
-        body.innerHTML = `
-          <div class="w-full space-y-2.5">
-            <div class="flex items-center gap-2 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">
-              <i data-lucide="file-text" class="w-4 h-4 shrink-0 text-rose-600"></i>
-              <div class="min-w-0 flex-1">
-                <div class="font-bold break-words">${safeName}</div>
-                <div class="text-[10px] text-rose-600">File PDF${safeSize}</div>
-              </div>
-            </div>
-            <iframe src="${doc.image}" class="w-full h-[50vh] rounded-xl border border-slate-200 bg-white" title="${safeName}"></iframe>
-            <p class="text-[10px] text-slate-500 text-center leading-relaxed break-words">
-              Jika PDF tidak tampil di layar HP Anda, gunakan tombol <b>Buka di Tab Baru</b> atau <b>Download PDF</b> di bawah.
-            </p>
-          </div>
-        `;
-      }
-      if (footer) {
-        footer.innerHTML = `
-          <a href="${doc.image}" target="_blank" rel="noopener" class="px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 inline-flex items-center gap-1">
-            <i data-lucide="external-link" class="w-3.5 h-3.5"></i> Buka di Tab Baru
-          </a>
-          <a href="${doc.image}" download="${safeName}" class="px-3 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 inline-flex items-center gap-1">
-            <i data-lucide="download" class="w-3.5 h-3.5"></i> Download PDF
-          </a>
-          <button onclick="closeImageModal()" class="px-3 py-2 rounded-xl bg-slate-800 text-white text-xs font-semibold hover:bg-slate-700">Tutup</button>
-        `;
-      }
-      document.getElementById('image-modal').classList.remove('hidden');
-      if (window.lucide) lucide.createIcons();
-    }
-
-    function formatFileSize(bytes) {
-      if (!bytes || bytes < 1024) return `${bytes || 0} B`;
+    function formatBytes(bytes) {
+      if (!bytes) return '';
+      if (bytes < 1024) return `${bytes} B`;
       if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
       return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
     }
 
-    function closeImageModal() {
-      document.getElementById('image-modal').classList.add('hidden');
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      const text = document.getElementById('toast-msg');
+      if (!toast || !text) return;
+      text.textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => toast.classList.add('hidden'), 2600);
     }
 
-    let confirmCb = null;
-    function openConfirmModal(title, msg, onConfirm) {
+    let confirmCallback = null;
+    function openConfirmModal(title, msg, onOk) {
       document.getElementById('confirm-title').textContent = title;
       document.getElementById('confirm-msg').textContent = msg;
-      confirmCb = onConfirm;
+      confirmCallback = onOk;
       document.getElementById('confirm-modal').classList.remove('hidden');
       document.getElementById('confirm-ok-btn').onclick = () => {
-        if (confirmCb) confirmCb();
+        if (confirmCallback) confirmCallback();
         closeConfirmModal();
       };
+      if (window.lucide) lucide.createIcons();
     }
 
     function closeConfirmModal() {
       document.getElementById('confirm-modal').classList.add('hidden');
-      confirmCb = null;
+      confirmCallback = null;
     }
 
-    // Kompresi gambar otomatis ke base64 agar ringan di localStorage
-    function handleImageUpload(input, targetKey, previewId) {
-      const file = input.files && input.files[0];
-      if (!file) return;
-      if (!file.type.startsWith('image/')) return showToast('Pilih file gambar (JPG/PNG).');
-      const reader = new FileReader();
-      reader.onload = function (e) {
-        const img = new Image();
-        img.onload = function () {
-          const canvas = document.createElement('canvas');
-          const MAX = 800;
-          let w = img.width, h = img.height;
-          if (w > h && w > MAX) { h *= MAX / w; w = MAX; }
-          else if (h > MAX) { w *= MAX / h; h = MAX; }
-          canvas.width = w; canvas.height = h;
-          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-          const url = canvas.toDataURL('image/jpeg', 0.72);
-          state.tempImages[targetKey] = url;
-          const prev = document.getElementById(previewId);
-          if (prev) {
-            prev.innerHTML = `<div class="mt-2 relative inline-block">
-              <img src="${url}" class="h-20 w-auto rounded-lg border border-slate-200 object-cover" />
-              <button type="button" onclick="clearTempImage('${targetKey}','${previewId}')" class="absolute -top-2 -right-2 bg-rose-600 text-white rounded-full p-0.5 shadow">
-                <i data-lucide="x" class="w-3.5 h-3.5"></i>
-              </button>
-            </div>`;
-            if (window.lucide) lucide.createIcons();
-          }
-          showToast('Gambar siap disimpan.');
-        };
-        img.src = e.target.result;
-      };
-      reader.readAsDataURL(file);
-    }
+    function openPreviewModal({ title, subtitle = '', dataUrl, fileType = 'image', fileName = 'file' }) {
+      if (!dataUrl) return;
+      document.getElementById('preview-title').textContent = title || 'Preview';
+      document.getElementById('preview-subtitle').textContent = subtitle || '';
+      const body = document.getElementById('preview-body');
+      const footer = document.getElementById('preview-footer');
 
-    function clearTempImage(targetKey, previewId) {
-      state.tempImages[targetKey] = '';
-      if (targetKey === 'docs') state.tempDocMeta = { fileType: '', fileName: '', fileSize: '' };
-      const prev = document.getElementById(previewId);
-      if (prev) prev.innerHTML = '';
-    }
-
-    // Upload / replace bukti saldo harian untuk rekening tertentu
-    function handleAccountProofUpload(input, accountId) {
-      const file = input.files && input.files[0];
-      if (!file) return;
-      if (!file.type.startsWith('image/')) {
-        input.value = '';
-        return showToast('Pilih file gambar (JPG/PNG/WEBP).');
+      if (fileType === 'pdf' || String(dataUrl).startsWith('data:application/pdf')) {
+        const safeName = fileName.toLowerCase().endsWith('.pdf') ? fileName : `${fileName}.pdf`;
+        body.innerHTML = `
+          <div class="w-full space-y-2.5">
+            <iframe src="${dataUrl}" class="w-full h-[52vh] rounded-xl border border-slate-200 bg-white" title="${escapeHtml(safeName)}"></iframe>
+            <p class="text-[11px] text-slate-500 text-center">Jika PDF tidak tampil di HP, gunakan tombol Buka atau Download.</p>
+          </div>
+        `;
+        footer.innerHTML = `
+          <a href="${dataUrl}" target="_blank" rel="noopener" class="px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold">Buka Tab Baru</a>
+          <a href="${dataUrl}" download="${escapeHtml(safeName)}" class="px-3 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold">Download PDF</a>
+          <button onclick="closePreviewModal()" class="px-3 py-2 rounded-xl bg-slate-800 text-white text-xs font-semibold">Tutup</button>
+        `;
+      } else {
+        body.innerHTML = `<img src="${dataUrl}" alt="${escapeHtml(title)}" class="max-w-full max-h-[62vh] rounded-xl object-contain shadow" />`;
+        footer.innerHTML = `
+          <a href="${dataUrl}" download="${escapeHtml(fileName || 'bukti.jpg')}" class="px-3 py-2 rounded-xl bg-teal-700 text-white text-xs font-semibold">Download</a>
+          <button onclick="closePreviewModal()" class="px-3 py-2 rounded-xl bg-slate-800 text-white text-xs font-semibold">Tutup</button>
+        `;
       }
-      const reader = new FileReader();
-      reader.onload = function (e) {
-        const img = new Image();
-        img.onload = function () {
-          const canvas = document.createElement('canvas');
-          const MAX = 800;
-          let w = img.width, h = img.height;
-          if (w > h && w > MAX) { h *= MAX / w; w = MAX; }
-          else if (h > MAX) { w *= MAX / h; h = MAX; }
-          canvas.width = w; canvas.height = h;
-          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-          const url = canvas.toDataURL('image/jpeg', 0.72);
-          const idx = state.data.accounts.findIndex(a => a.id === accountId);
-          if (idx > -1) {
-            state.data.accounts[idx].proofImage = url;
-            state.data.accounts[idx].proofUpdatedAt = formatDateTimeID(new Date());
-            saveData();
-            render();
-            showToast('Bukti saldo rekening berhasil diperbarui.');
-          }
-          input.value = '';
-        };
-        img.src = e.target.result;
-      };
-      reader.readAsDataURL(file);
+      document.getElementById('preview-modal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
     }
 
-    function viewAccountProof(accountId) {
-      const acc = state.data.accounts.find(a => a.id === accountId);
-      if (!acc || !acc.proofImage) return;
-      const title = `Bukti Saldo ${acc.bank}${acc.proofUpdatedAt ? ` (${acc.proofUpdatedAt})` : ''}`;
-      openImageModal(acc.proofImage, title);
+    function closePreviewModal() {
+      document.getElementById('preview-modal').classList.add('hidden');
+      document.getElementById('preview-body').innerHTML = '';
     }
 
-    // Upload Dokumen Penting (mendukung Gambar dengan kompresi & PDF maks 2 MB)
-    function handleDocUpload(input, previewId) {
-      const file = input.files && input.files[0];
-      if (!file) return;
-      const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-      const isImage = file.type.startsWith('image/');
-
-      if (!isPdf && !isImage) {
-        input.value = '';
-        return showToast('Format tidak didukung. Pilih gambar (JPG/PNG/WEBP) atau PDF.');
-      }
-
-      if (isPdf) {
-        const MAX_PDF_BYTES = 2 * 1024 * 1024; // 2 MB
-        if (file.size > MAX_PDF_BYTES) {
-          input.value = '';
-          return showToast(`Ukuran PDF (${formatFileSize(file.size)}) melebihi batas 2 MB untuk penyimpanan lokal.`);
-        }
+    function compressImage(file, maxWidth = 900, quality = 0.72) {
+      return new Promise((resolve, reject) => {
         const reader = new FileReader();
-        reader.onload = function (e) {
-          state.tempImages.docs = e.target.result;
-          state.tempDocMeta = {
-            fileType: 'pdf',
-            fileName: file.name,
-            fileSize: formatFileSize(file.size)
+        reader.onerror = () => reject(new Error('Gagal membaca gambar'));
+        reader.onload = ev => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('Format gambar tidak valid'));
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            let w = img.width;
+            let h = img.height;
+            if (w > maxWidth) {
+              h = Math.round((h * maxWidth) / w);
+              w = maxWidth;
+            }
+            canvas.width = w;
+            canvas.height = h;
+            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', quality));
           };
-          const prev = document.getElementById(previewId);
-          if (prev) {
-            prev.innerHTML = `<div class="mt-2 p-2.5 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2 min-w-0">
-                <i data-lucide="file-text" class="w-4 h-4 text-rose-600 shrink-0"></i>
-                <div class="min-w-0">
-                  <div class="text-xs font-bold text-rose-800 break-words">${escapeHtml(file.name)}</div>
-                  <div class="text-[10px] text-rose-600">PDF • ${formatFileSize(file.size)}</div>
-                </div>
-              </div>
-              <button type="button" onclick="clearTempImage('docs','${previewId}')" class="p-1 rounded-full bg-rose-600 text-white shrink-0">
-                <i data-lucide="x" class="w-3.5 h-3.5"></i>
-              </button>
-            </div>`;
-            if (window.lucide) lucide.createIcons();
-          }
-          showToast('File PDF siap disimpan.');
+          img.src = ev.target.result;
         };
         reader.readAsDataURL(file);
-        return;
-      }
-
-      // Gambar: kompres otomatis
-      const reader = new FileReader();
-      reader.onload = function (e) {
-        const img = new Image();
-        img.onload = function () {
-          const canvas = document.createElement('canvas');
-          const MAX = 800;
-          let w = img.width, h = img.height;
-          if (w > h && w > MAX) { h *= MAX / w; w = MAX; }
-          else if (h > MAX) { w *= MAX / h; h = MAX; }
-          canvas.width = w; canvas.height = h;
-          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-          const url = canvas.toDataURL('image/jpeg', 0.72);
-          state.tempImages.docs = url;
-          state.tempDocMeta = {
-            fileType: 'image',
-            fileName: file.name,
-            fileSize: formatFileSize(Math.round((url.length * 3) / 4))
-          };
-          const prev = document.getElementById(previewId);
-          if (prev) {
-            prev.innerHTML = `<div class="mt-2 relative inline-block">
-              <img src="${url}" class="h-20 w-auto rounded-lg border border-slate-200 object-cover" />
-              <button type="button" onclick="clearTempImage('docs','${previewId}')" class="absolute -top-2 -right-2 bg-rose-600 text-white rounded-full p-0.5 shadow">
-                <i data-lucide="x" class="w-3.5 h-3.5"></i>
-              </button>
-            </div>`;
-            if (window.lucide) lucide.createIcons();
-          }
-          showToast('Gambar siap disimpan.');
-        };
-        img.src = e.target.result;
-      };
-      reader.readAsDataURL(file);
+      });
     }
 
-    // =========================================================
-    // 2. STATE APLIKASI
-    // =========================================================
-    let state = {
+    function readFileAsDataURL(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Gagal membaca file'));
+        reader.onload = ev => resolve(ev.target.result);
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // Application state
+    const state = {
       data: loadData(),
       view: 'home', // 'home' | 'husband' | 'wife' | 'wife-docs' | 'wife-debts'
-      husbandTab: 'dashboard', // dashboard | accounts | incomes | expenses | plans | debts | notes | docs
-      period: '1m', // '7d' | '1m' | '3m' | 'all'
+      husbandTab: 'dashboard',
+      periodMonths: 1, // 1 | 3 | 6 | 0
       showForms: { accounts: false, incomes: false, expenses: false, plans: false, debts: false, docs: false },
       editing: { type: null, id: null },
-      tempImages: { incomes: '', expenses: '', docs: '' },
-      tempDocMeta: { fileType: '', fileName: '', fileSize: '' },
+      tempFiles: { incomes: '', expenses: '', docs: { fileData: '', fileType: '', fileName: '', fileSize: '' } },
       expandedPlanId: null
     };
 
@@ -514,35 +396,29 @@
       });
     }
 
-    function getAccountName(id) {
-      const a = state.data.accounts.find(x => x.id === id);
-      return a ? a.bank : 'Rekening Terhapus';
+    function getAccountLabel(id) {
+      const acc = state.data.accounts.find(a => a.id === id);
+      return acc ? `${acc.bank} (${acc.jenis})` : 'Rekening Terhapus';
     }
 
     function filterByPeriod(items) {
-      const now = new Date();
-      now.setHours(23, 59, 59, 999);
-      return items.filter(item => {
-        if (!item.date) return false;
-        if (state.period === 'all') return true;
-        const d = new Date(item.date + 'T00:00:00');
-        const diffDays = (now - d) / (1000 * 60 * 60 * 24);
-        if (state.period === '7d') return diffDays <= 7 && diffDays >= -1;
-        if (state.period === '1m') return diffDays <= 31 && diffDays >= -1;
-        if (state.period === '3m') return diffDays <= 93 && diffDays >= -1;
-        return true;
-      }).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      if (!state.periodMonths) return items;
+      const cutoff = new Date();
+      cutoff.setMonth(cutoff.getMonth() - state.periodMonths);
+      cutoff.setHours(0, 0, 0, 0);
+      return items.filter(it => {
+        const d = new Date(`${it.date || ''}T00:00:00`);
+        return !isNaN(d.getTime()) && d >= cutoff;
+      });
     }
 
-    // =========================================================
-    // 3. NAVIGASI & CRUD HANDLERS
-    // =========================================================
-    function setView(v) {
-      state.view = v;
+    // Navigation & actions
+    function setView(view) {
+      state.view = view;
       state.editing = { type: null, id: null };
       state.showForms.docs = false;
-      window.scrollTo({ top: 0, behavior: 'smooth' });
       render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     function setHusbandTab(tab) {
@@ -551,8 +427,8 @@
       render();
     }
 
-    function setPeriod(p) {
-      state.period = p;
+    function setPeriod(val) {
+      state.periodMonths = Number(val) || 0;
       render();
     }
 
@@ -563,33 +439,34 @@
       } else {
         state.showForms[section] = !state.showForms[section];
       }
-      if (state.tempImages[section] !== undefined) state.tempImages[section] = '';
       render();
     }
 
-    function resetToDummyData() {
-      openConfirmModal('Reset Data Contoh?', 'Semua data akan diganti dengan data contoh awal.', () => {
-        state.data = createDummyData();
+    function resetDemoData() {
+      openConfirmModal('Reset Data Awal?', 'Semua data lokal akan diganti dengan data contoh awal.', () => {
+        state.data = createInitialData();
         saveData();
         render();
-        showToast('Data contoh dipulihkan.');
+        showToast('Data awal dipulihkan.');
       });
     }
 
-    // Rekening Bank
+    // Accounts CRUD & daily proof replacement
     function submitAccount(e) {
       e.preventDefault();
-      const bank = e.target.bank.value.trim().slice(0, 16);
-      const number = e.target.number.value.replace(/\D/g, '').slice(0, 20);
-      const jenis = e.target.jenis.value === 'Tabungan Rutin' ? 'Tabungan Rutin' : 'Tabungan Transaksi';
-      const initialBalance = parseDots(e.target.initialBalance.value);
-      if (!bank || !number) return showToast('Bank dan nomor rekening wajib diisi.');
+      const f = e.target;
+      const bank = f.bank.value.trim().slice(0, 50);
+      const jenis = f.jenis.value === 'Tabungan Rutin' ? 'Tabungan Rutin' : 'Tabungan Transaksi';
+      const number = f.number.value.replace(/\D/g, '').slice(0, 20);
+      const initialBalance = parseDots(f.initialBalance.value);
+      if (!bank || !number) return showToast('Nama bank dan nomor rekening wajib diisi.');
+
       if (state.editing.type === 'accounts' && state.editing.id) {
         const idx = state.data.accounts.findIndex(a => a.id === state.editing.id);
-        if (idx > -1) state.data.accounts[idx] = { ...state.data.accounts[idx], bank, number, jenis, initialBalance };
+        if (idx > -1) state.data.accounts[idx] = { ...state.data.accounts[idx], bank, jenis, number, initialBalance };
         showToast('Rekening diperbarui.');
       } else {
-        state.data.accounts.push({ id: uid('acc'), bank, number, jenis, initialBalance });
+        state.data.accounts.push({ id: uid('acc'), bank, jenis, number, initialBalance, proofImage: '', proofUpdatedAt: '' });
         showToast('Rekening ditambahkan.');
       }
       saveData();
@@ -597,231 +474,370 @@
       state.showForms.accounts = false;
       render();
     }
-    function editAccount(id) { state.editing = { type: 'accounts', id }; state.showForms.accounts = true; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+
+    function editAccount(id) {
+      state.editing = { type: 'accounts', id };
+      state.showForms.accounts = true;
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
     function deleteAccount(id) {
-      openConfirmModal('Hapus Rekening?', 'Data rekening ini akan dihapus.', () => {
+      openConfirmModal('Hapus Rekening?', 'Rekening ini akan dihapus.', () => {
         state.data.accounts = state.data.accounts.filter(a => a.id !== id);
-        saveData(); render(); showToast('Rekening dihapus.');
+        saveData();
+        render();
+        showToast('Rekening dihapus.');
       });
     }
 
-    // Pemasukan
-    function submitIncome(e) {
-      e.preventDefault();
-      const date = e.target.date.value;
-      const amount = parseDots(e.target.amount.value);
-      const accountId = e.target.accountId.value;
-      const note = e.target.note.value.trim().slice(0, 30);
-      if (!date || amount <= 0 || !accountId) return showToast('Lengkapi tanggal, nominal & rekening.');
-      if (state.editing.type === 'incomes' && state.editing.id) {
-        const idx = state.data.incomes.findIndex(i => i.id === state.editing.id);
-        if (idx > -1) {
-          const image = state.tempImages.incomes || state.data.incomes[idx].image || '';
-          state.data.incomes[idx] = { ...state.data.incomes[idx], date, amount, accountId, note, image };
-        }
-        showToast('Pemasukan diperbarui.');
-      } else {
-        state.data.incomes.push({ id: uid('inc'), date, amount, accountId, note, image: state.tempImages.incomes || '' });
-        showToast('Pemasukan disimpan.');
+    async function handleAccountProofUpload(accountId, input) {
+      const file = input.files?.[0];
+      if (!file) return;
+      if (!file.type.startsWith('image/')) {
+        input.value = '';
+        return showToast('Pilih file gambar (JPG/PNG).');
       }
-      saveData(); state.tempImages.incomes = ''; state.editing = { type: null, id: null }; state.showForms.incomes = false; render();
-    }
-    function editIncome(id) {
-      const item = state.data.incomes.find(i => i.id === id);
-      state.tempImages.incomes = item ? (item.image || '') : '';
-      state.editing = { type: 'incomes', id }; state.showForms.incomes = true; render(); window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-    function deleteIncome(id) {
-      openConfirmModal('Hapus Pemasukan?', 'Transaksi ini akan dihapus.', () => {
-        state.data.incomes = state.data.incomes.filter(i => i.id !== id);
-        saveData(); render(); showToast('Pemasukan dihapus.');
-      });
-    }
-
-    // Pengeluaran
-    function submitExpense(e) {
-      e.preventDefault();
-      const date = e.target.date.value;
-      const amount = parseDots(e.target.amount.value);
-      const accountId = e.target.accountId.value;
-      const note = e.target.note.value.trim().slice(0, 30);
-      if (!date || amount <= 0 || !accountId) return showToast('Lengkapi tanggal, nominal & rekening.');
-      if (state.editing.type === 'expenses' && state.editing.id) {
-        const idx = state.data.expenses.findIndex(x => x.id === state.editing.id);
+      try {
+        const compressed = await compressImage(file, 900, 0.72);
+        const idx = state.data.accounts.findIndex(a => a.id === accountId);
         if (idx > -1) {
-          const image = state.tempImages.expenses || state.data.expenses[idx].image || '';
-          state.data.expenses[idx] = { ...state.data.expenses[idx], date, amount, accountId, note, image };
+          state.data.accounts[idx].proofImage = compressed;
+          state.data.accounts[idx].proofUpdatedAt = new Date().toISOString();
+          saveData();
+          render();
+          showToast('Bukti saldo diperbarui (mengganti bukti lama).');
         }
-        showToast('Pengeluaran diperbarui.');
-      } else {
-        state.data.expenses.push({ id: uid('exp'), date, amount, accountId, note, image: state.tempImages.expenses || '' });
-        showToast('Pengeluaran disimpan.');
+      } catch {
+        showToast('Gagal memproses gambar.');
+      } finally {
+        input.value = '';
       }
-      saveData(); state.tempImages.expenses = ''; state.editing = { type: null, id: null }; state.showForms.expenses = false; render();
     }
-    function editExpense(id) {
-      const item = state.data.expenses.find(x => x.id === id);
-      state.tempImages.expenses = item ? (item.image || '') : '';
-      state.editing = { type: 'expenses', id }; state.showForms.expenses = true; render(); window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-    function deleteExpense(id) {
-      openConfirmModal('Hapus Pengeluaran?', 'Transaksi ini akan dihapus.', () => {
-        state.data.expenses = state.data.expenses.filter(x => x.id !== id);
-        saveData(); render(); showToast('Pengeluaran dihapus.');
+
+    function viewAccountProof(accountId) {
+      const acc = state.data.accounts.find(a => a.id === accountId);
+      if (!acc || !acc.proofImage) return;
+      openPreviewModal({
+        title: `Bukti Saldo - ${acc.bank}`,
+        subtitle: acc.proofUpdatedAt ? `Update: ${formatDateTimeID(acc.proofUpdatedAt)}` : '',
+        dataUrl: acc.proofImage,
+        fileType: 'image',
+        fileName: `bukti-${acc.bank.replace(/\s+/g, '_')}.jpg`
       });
     }
 
-    // Rencana Pengeluaran
+    // Tx temp upload
+    async function handleTxImage(input, key) {
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        state.tempFiles[key] = await compressImage(file, 850, 0.7);
+        render();
+        showToast('Bukti gambar siap disimpan.');
+      } catch {
+        showToast('Gagal memproses gambar.');
+      }
+    }
+
+    // Incomes & expenses CRUD
+    function submitTx(e, type) {
+      e.preventDefault();
+      const f = e.target;
+      const date = f.date.value;
+      const amount = parseDots(f.amount.value);
+      const accountId = f.accountId.value;
+      const note = f.note.value.trim().slice(0, 30);
+      if (!date || amount <= 0 || !accountId || !note) return showToast('Lengkapi semua isian transaksi.');
+
+      if (state.editing.type === type && state.editing.id) {
+        const idx = state.data[type].findIndex(x => x.id === state.editing.id);
+        if (idx > -1) {
+          const image = state.tempFiles[type] || state.data[type][idx].image || '';
+          state.data[type][idx] = { ...state.data[type][idx], date, amount, accountId, note, image };
+        }
+        showToast('Transaksi diperbarui.');
+      } else {
+        state.data[type].unshift({ id: uid(type === 'incomes' ? 'inc' : 'exp'), date, amount, accountId, note, image: state.tempFiles[type] || '' });
+        showToast(type === 'incomes' ? 'Pemasukan disimpan.' : 'Pengeluaran disimpan.');
+      }
+      saveData();
+      state.tempFiles[type] = '';
+      state.editing = { type: null, id: null };
+      state.showForms[type] = false;
+      render();
+    }
+
+    function editTx(type, id) {
+      const item = state.data[type].find(x => x.id === id);
+      state.tempFiles[type] = item?.image || '';
+      state.editing = { type, id };
+      state.showForms[type] = true;
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function deleteTx(type, id) {
+      openConfirmModal('Hapus Transaksi?', 'Transaksi ini akan dihapus.', () => {
+        state.data[type] = state.data[type].filter(x => x.id !== id);
+        saveData();
+        render();
+        showToast('Transaksi dihapus.');
+      });
+    }
+
+    // Plans CRUD & approval
     function submitPlan(e) {
       e.preventDefault();
-      const title = e.target.title.value.trim().slice(0, 30);
-      const amount = parseDots(e.target.amount.value);
-      const deadline = e.target.deadline.value;
-      const status = e.target.status.value;
-      const needApproval = e.target.needApproval.value;
-      if (!title || amount <= 0 || !deadline) return showToast('Lengkapi semua isian rencana.');
+      const f = e.target;
+      const title = f.title.value.trim().slice(0, 30);
+      const amount = parseDots(f.amount.value);
+      const sumberDanaId = f.sumberDanaId.value;
+      const deadline = f.deadline.value;
+      const status = f.status.value === 'Done' ? 'Done' : 'Unpaid';
+      const needApproval = f.needApproval.value === 'Tidak' ? 'Tidak' : 'Iya';
+      if (!title || amount <= 0 || !deadline) return showToast('Lengkapi nama, nominal, dan deadline.');
+
       if (state.editing.type === 'plans' && state.editing.id) {
         const idx = state.data.plans.findIndex(p => p.id === state.editing.id);
         if (idx > -1) {
           const prev = state.data.plans[idx];
-          let approvalStatus = prev.approvalStatus;
-          if (needApproval === 'Iya' && prev.needApproval !== 'Iya') approvalStatus = 'Menunggu Approval';
-          if (needApproval === 'Tidak') approvalStatus = '-';
-          state.data.plans[idx] = { ...prev, title, amount, deadline, status, needApproval, approvalStatus };
+          const approvalStatus = needApproval === 'Iya' ? (prev.approvalStatus === 'Approved' || prev.approvalStatus === 'Rejected' ? prev.approvalStatus : 'Pending') : 'Approved';
+          state.data.plans[idx] = { ...prev, title, amount, sumberDanaId, deadline, status, needApproval, approvalStatus };
         }
         showToast('Rencana diperbarui.');
       } else {
-        state.data.plans.push({
-          id: uid('pln'), title, amount, deadline, status, needApproval,
-          approvalStatus: needApproval === 'Iya' ? 'Menunggu Approval' : '-', wifeNote: ''
+        state.data.plans.unshift({
+          id: uid('pln'), title, amount, sumberDanaId, deadline, status, needApproval,
+          approvalStatus: needApproval === 'Iya' ? 'Pending' : 'Approved',
+          wifeNote: ''
         });
         showToast('Rencana ditambahkan.');
       }
-      saveData(); state.editing = { type: null, id: null }; state.showForms.plans = false; render();
+      saveData();
+      state.editing = { type: null, id: null };
+      state.showForms.plans = false;
+      render();
     }
-    function editPlan(id) { state.editing = { type: 'plans', id }; state.showForms.plans = true; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+
+    function editPlan(id) {
+      state.editing = { type: 'plans', id };
+      state.showForms.plans = true;
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
     function deletePlan(id) {
       openConfirmModal('Hapus Rencana?', 'Rencana ini akan dihapus.', () => {
         state.data.plans = state.data.plans.filter(p => p.id !== id);
-        saveData(); render(); showToast('Rencana dihapus.');
+        saveData();
+        render();
+        showToast('Rencana dihapus.');
       });
     }
-    function approvePlanByWife(id, decision) {
+
+    function decidePlan(id, decision) {
       const noteEl = document.getElementById(`wife-plan-note-${id}`);
-      const wifeNote = noteEl ? noteEl.value.trim().slice(0, 100) : '';
+      const wifeNote = noteEl ? noteEl.value.trim().slice(0, 120) : '';
       const idx = state.data.plans.findIndex(p => p.id === id);
       if (idx > -1) {
         state.data.plans[idx].approvalStatus = decision;
         state.data.plans[idx].wifeNote = wifeNote;
-        saveData(); render(); showToast(`Keputusan disimpan: ${decision}`);
+        saveData();
+        render();
+        showToast(decision === 'Approved' ? 'Rencana disetujui.' : 'Rencana ditolak.');
       }
     }
 
-    // Penyelesaian Hutang
+    // Debts CRUD
     function submitDebt(e) {
       e.preventDefault();
-      const title = e.target.title.value.trim().slice(0, 30);
-      const type = e.target.type.value;
-      const amount = parseDots(e.target.amount.value);
-      const status = e.target.status.value;
+      const f = e.target;
+      const title = f.title.value.trim().slice(0, 30);
+      const type = f.type.value;
+      const amount = parseDots(f.amount.value);
+      const status = f.status.value;
       if (!title || amount <= 0) return showToast('Lengkapi keterangan & nominal.');
+
       if (state.editing.type === 'debts' && state.editing.id) {
         const idx = state.data.debts.findIndex(d => d.id === state.editing.id);
         if (idx > -1) state.data.debts[idx] = { ...state.data.debts[idx], title, type, amount, status };
         showToast('Data hutang diperbarui.');
       } else {
-        state.data.debts.push({ id: uid('dbt'), title, type, amount, status });
+        state.data.debts.unshift({ id: uid('dbt'), title, type, amount, status });
         showToast('Data hutang ditambahkan.');
       }
-      saveData(); state.editing = { type: null, id: null }; state.showForms.debts = false; render();
+      saveData();
+      state.editing = { type: null, id: null };
+      state.showForms.debts = false;
+      render();
     }
-    function editDebt(id) { state.editing = { type: 'debts', id }; state.showForms.debts = true; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+
+    function editDebt(id) {
+      state.editing = { type: 'debts', id };
+      state.showForms.debts = true;
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
     function deleteDebt(id) {
       openConfirmModal('Hapus Data Hutang?', 'Data ini akan dihapus.', () => {
         state.data.debts = state.data.debts.filter(d => d.id !== id);
-        saveData(); render(); showToast('Data hutang dihapus.');
+        saveData();
+        render();
+        showToast('Data hutang dihapus.');
       });
     }
 
-    // Notes & Checklist
+    // Notes & checklist
     function addWifeNote(e) {
       e.preventDefault();
       const text = e.target.noteText.value.trim().slice(0, 100);
-      if (!text) return showToast('Tuliskan note terlebih dahulu.');
+      if (!text) return;
       state.data.notes.unshift({ id: uid('nte'), text, reply: '', checked: false, createdAt: getTodayStr() });
-      saveData(); e.target.reset(); render(); showToast('Note dikirim ke suami.');
+      saveData();
+      e.target.reset();
+      render();
+      showToast('Note dikirim.');
     }
-    function replyWifeNote(e, id) {
+
+    function replyNote(e, id) {
       e.preventDefault();
       const reply = e.target.replyText.value.trim().slice(0, 100);
       const idx = state.data.notes.findIndex(n => n.id === id);
-      if (idx > -1) { state.data.notes[idx].reply = reply; saveData(); render(); showToast('Balasan disimpan.'); }
+      if (idx > -1) {
+        state.data.notes[idx].reply = reply;
+        saveData();
+        render();
+        showToast('Balasan disimpan.');
+      }
     }
+
     function toggleNoteCheck(id) {
       const idx = state.data.notes.findIndex(n => n.id === id);
-      if (idx > -1) { state.data.notes[idx].checked = !state.data.notes[idx].checked; saveData(); render(); }
+      if (idx > -1) {
+        state.data.notes[idx].checked = !state.data.notes[idx].checked;
+        saveData();
+        render();
+      }
     }
+
     function deleteNote(id) {
       openConfirmModal('Hapus Note?', 'Catatan ini akan dihapus.', () => {
         state.data.notes = state.data.notes.filter(n => n.id !== id);
-        saveData(); render(); showToast('Note dihapus.');
+        saveData();
+        render();
+        showToast('Note dihapus.');
       });
     }
 
-    // Dokumen Penting (2 Arah: Suami & Istri)
+    // Documents (image + PDF up to 2MB)
+    async function handleDocFile(input) {
+      const file = input.files?.[0];
+      if (!file) return;
+      const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+      const isImage = file.type.startsWith('image/');
+      if (!isPdf && !isImage) {
+        input.value = '';
+        return showToast('Pilih file gambar (JPG/PNG) atau PDF.');
+      }
+      if (isPdf) {
+        if (file.size > 2 * 1024 * 1024) {
+          input.value = '';
+          return showToast('Ukuran PDF maksimal 2 MB.');
+        }
+        try {
+          const fileData = await readFileAsDataURL(file);
+          state.tempFiles.docs = { fileData, fileType: 'pdf', fileName: file.name, fileSize: formatBytes(file.size) };
+          render();
+          showToast('File PDF siap disimpan.');
+        } catch {
+          showToast('Gagal membaca PDF.');
+        }
+        return;
+      }
+      try {
+        const fileData = await compressImage(file, 950, 0.72);
+        state.tempFiles.docs = { fileData, fileType: 'image', fileName: file.name || 'dokumen.jpg', fileSize: 'Terkompresi' };
+        render();
+        showToast('Gambar siap disimpan.');
+      } catch {
+        showToast('Gagal memproses gambar.');
+      }
+    }
+
     function submitDoc(e, uploader) {
       e.preventDefault();
-      const title = e.target.title.value.trim().slice(0, 30);
-      const category = e.target.category.value;
-      const note = e.target.note.value.trim().slice(0, 100);
+      const f = e.target;
+      const title = f.title.value.trim().slice(0, 40);
+      const category = f.category.value;
+      const note = f.note.value.trim().slice(0, 100);
       if (!title) return showToast('Judul dokumen wajib diisi.');
+
       if (state.editing.type === 'docs' && state.editing.id) {
         const idx = state.data.documents.findIndex(d => d.id === state.editing.id);
         if (idx > -1) {
           const prev = state.data.documents[idx];
-          const hasNewFile = Boolean(state.tempImages.docs && state.tempImages.docs !== prev.image);
-          const image = state.tempImages.docs || prev.image || '';
-          const fileType = hasNewFile ? (state.tempDocMeta.fileType || '') : (prev.fileType || '');
-          const fileName = hasNewFile ? (state.tempDocMeta.fileName || '') : (prev.fileName || '');
-          const fileSize = hasNewFile ? (state.tempDocMeta.fileSize || '') : (prev.fileSize || '');
-          state.data.documents[idx] = { ...prev, title, category, note, image, fileType, fileName, fileSize };
+          const next = state.tempFiles.docs?.fileData ? state.tempFiles.docs : prev;
+          state.data.documents[idx] = {
+            ...prev, title, category, note,
+            fileData: next.fileData || '',
+            fileType: next.fileType || '',
+            fileName: next.fileName || '',
+            fileSize: next.fileSize || ''
+          };
         }
         showToast('Dokumen diperbarui.');
       } else {
+        const temp = state.tempFiles.docs || {};
         state.data.documents.unshift({
-          id: uid('doc'), title, category, note,
-          image: state.tempImages.docs || '',
-          fileType: state.tempDocMeta.fileType || '',
-          fileName: state.tempDocMeta.fileName || '',
-          fileSize: state.tempDocMeta.fileSize || '',
-          date: getTodayStr(),
-          uploadedBy: uploader
+          id: uid('doc'), title, category, note, uploadedBy: uploader,
+          fileData: temp.fileData || '',
+          fileType: temp.fileType || '',
+          fileName: temp.fileName || '',
+          fileSize: temp.fileSize || '',
+          date: getTodayStr()
         });
         showToast('Dokumen berhasil diupload.');
       }
       saveData();
-      state.tempImages.docs = '';
-      state.tempDocMeta = { fileType: '', fileName: '', fileSize: '' };
+      state.tempFiles.docs = { fileData: '', fileType: '', fileName: '', fileSize: '' };
       state.editing = { type: null, id: null };
       state.showForms.docs = false;
       render();
     }
+
     function editDoc(id) {
       const item = state.data.documents.find(d => d.id === id);
-      state.tempImages.docs = item ? (item.image || '') : '';
-      state.tempDocMeta = item ? { fileType: item.fileType || '', fileName: item.fileName || '', fileSize: item.fileSize || '' } : { fileType: '', fileName: '', fileSize: '' };
-      state.editing = { type: 'docs', id }; state.showForms.docs = true; render(); window.scrollTo({ top: 0, behavior: 'smooth' });
+      state.tempFiles.docs = item ? { fileData: item.fileData, fileType: item.fileType, fileName: item.fileName, fileSize: item.fileSize } : { fileData: '', fileType: '', fileName: '', fileSize: '' };
+      state.editing = { type: 'docs', id };
+      state.showForms.docs = true;
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
+
     function deleteDoc(id) {
-      openConfirmModal('Hapus Dokumen?', 'Dokumen ini akan dihapus dari arsip.', () => {
+      openConfirmModal('Hapus Dokumen?', 'Dokumen ini akan dihapus.', () => {
         state.data.documents = state.data.documents.filter(d => d.id !== id);
-        saveData(); render(); showToast('Dokumen dihapus.');
+        saveData();
+        render();
+        showToast('Dokumen dihapus.');
       });
     }
 
-    // =========================================================
-    // 4. KOMPONEN UI SHARED
-    // =========================================================
+    function viewDoc(id) {
+      const d = state.data.documents.find(x => x.id === id);
+      if (!d || !d.fileData) return;
+      openPreviewModal({
+        title: d.title,
+        subtitle: `${d.category} • Dari ${d.uploadedBy}${d.fileSize ? ` • ${d.fileSize}` : ''}`,
+        dataUrl: d.fileData,
+        fileType: d.fileType,
+        fileName: d.fileName || `${d.title}.${d.fileType === 'pdf' ? 'pdf' : 'jpg'}`
+      });
+    }
+
+    // Shared UI blocks
     function renderHeader(title, subtitle, badgeClass, roleText) {
       return `
         <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-2">
@@ -834,41 +850,26 @@
           </div>
           <button onclick="setView('home')" class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold">
             <i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>
-            <span>Ganti Peran</span>
+            <span>Ganti</span>
           </button>
         </header>
       `;
     }
 
-    function renderPeriodFilter() {
-      return `
-        <div class="bg-white rounded-2xl p-3 border border-slate-200/80 shadow-sm flex items-center justify-between gap-2">
-          <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5 min-w-0">
-            <i data-lucide="calendar" class="w-3.5 h-3.5 text-indigo-600 shrink-0"></i>
-            <span class="truncate">Periode Laporan</span>
-          </span>
-          <select onchange="setPeriod(this.value)" class="text-xs font-semibold bg-slate-100 text-slate-700 rounded-lg px-2.5 py-1.5 outline-none">
-            <option value="7d" ${state.period === '7d' ? 'selected' : ''}>7 Hari</option>
-            <option value="1m" ${state.period === '1m' ? 'selected' : ''}>1 Bulan</option>
-            <option value="3m" ${state.period === '3m' ? 'selected' : ''}>3 Bulan</option>
-            <option value="all" ${state.period === 'all' ? 'selected' : ''}>Semua</option>
-          </select>
-        </div>
-      `;
-    }
+    function renderSummaryAndCashflow() {
+      const balances = getAccountBalances();
+      const totalBalance = balances.reduce((s, a) => s + a.currentBalance, 0);
+      const totalTransaksi = balances.filter(a => a.jenis === 'Tabungan Transaksi').reduce((s, a) => s + a.currentBalance, 0);
+      const totalRutin = balances.filter(a => a.jenis === 'Tabungan Rutin').reduce((s, a) => s + a.currentBalance, 0);
 
-    function renderSummaryAndTransactions() {
-      const accBalances = getAccountBalances();
-      const totalBalance = accBalances.reduce((s, a) => s + a.currentBalance, 0);
-      const totalTransaksi = accBalances.filter(a => a.jenis === 'Tabungan Transaksi').reduce((s, a) => s + a.currentBalance, 0);
-      const totalRutin = accBalances.filter(a => a.jenis === 'Tabungan Rutin').reduce((s, a) => s + a.currentBalance, 0);
-      const filteredIncomes = filterByPeriod(state.data.incomes);
-      const filteredExpenses = filterByPeriod(state.data.expenses);
-      const totalInc = filteredIncomes.reduce((s, i) => s + (Number(i.amount) || 0), 0);
-      const totalExp = filteredExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+      const incList = filterByPeriod(state.data.incomes);
+      const expList = filterByPeriod(state.data.expenses);
+      const totalInc = incList.reduce((s, i) => s + (Number(i.amount) || 0), 0);
+      const totalExp = expList.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+
       const combined = [
-        ...filteredIncomes.map(i => ({ ...i, txType: 'income' })),
-        ...filteredExpenses.map(e => ({ ...e, txType: 'expense' }))
+        ...incList.map(i => ({ ...i, txType: 'income' })),
+        ...expList.map(e => ({ ...e, txType: 'expense' }))
       ].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
       return `
@@ -877,7 +878,7 @@
             <span class="text-xs font-medium text-emerald-100">Total Saldo Saat Ini</span>
             <span class="p-1.5 rounded-lg bg-white/15"><i data-lucide="wallet" class="w-4 h-4"></i></span>
           </div>
-          <div class="text-2xl sm:text-3xl font-extrabold tabular-nums tracking-tight mt-1 break-words">${formatRupiah(totalBalance)}</div>
+          <div class="text-2xl font-extrabold tabular-nums mt-1 break-words">${formatRupiah(totalBalance)}</div>
 
           <div class="mt-3 pt-3 border-t border-white/15 grid grid-cols-2 gap-2 text-xs">
             <div class="bg-white/15 rounded-xl p-2.5 min-w-0">
@@ -892,11 +893,11 @@
 
           <div class="mt-2 grid grid-cols-2 gap-2 text-xs">
             <div class="bg-white/10 rounded-xl p-2 min-w-0">
-              <div class="text-[10px] text-emerald-100">Pemasukan</div>
+              <div class="text-[10px] text-emerald-100">Total Pemasukan</div>
               <div class="font-bold tabular-nums mt-0.5 truncate">${formatRupiah(totalInc)}</div>
             </div>
             <div class="bg-white/10 rounded-xl p-2 min-w-0">
-              <div class="text-[10px] text-rose-100">Pengeluaran</div>
+              <div class="text-[10px] text-rose-100">Total Pengeluaran</div>
               <div class="font-bold tabular-nums mt-0.5 truncate">${formatRupiah(totalExp)}</div>
             </div>
           </div>
@@ -907,27 +908,27 @@
             <h2 class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
               <i data-lucide="landmark" class="w-3.5 h-3.5 text-teal-600"></i> Rincian Rekening Bank
             </h2>
-            <span class="text-[10px] font-semibold text-slate-400">${accBalances.length} Rekening</span>
+            <span class="text-[10px] font-semibold text-slate-400">${balances.length} Rekening</span>
           </div>
-          ${accBalances.length === 0 ? `<p class="text-xs text-slate-400 text-center py-3">Belum ada rekening bank.</p>` : `
+          ${balances.length === 0 ? `<p class="text-xs text-slate-400 text-center py-3">Belum ada rekening.</p>` : `
             <div class="space-y-2">
-              ${accBalances.map(a => {
+              ${balances.map(a => {
                 const badge = a.jenis === 'Tabungan Rutin' ? 'bg-amber-100 text-amber-700' : 'bg-sky-100 text-sky-700';
                 return `
                   <div class="flex items-start justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-100">
                     <div class="min-w-0 flex-1">
                       <div class="flex flex-wrap items-center gap-1.5">
                         <span class="text-xs font-bold text-slate-800 break-words">${escapeHtml(a.bank)}</span>
-                        <span class="px-1.5 py-0.5 rounded-md text-[9px] font-bold shrink-0 ${badge}">${escapeHtml(a.jenis)}</span>
+                        <span class="px-1.5 py-0.5 rounded-md text-[9px] font-bold ${badge}">${escapeHtml(a.jenis)}</span>
                       </div>
                       <div class="text-[10px] text-slate-500 tabular-nums">${escapeHtml(a.number)}</div>
-                      ${a.proofUpdatedAt ? `<div class="text-[10px] text-emerald-700 font-medium mt-0.5 break-words">Update: ${escapeHtml(a.proofUpdatedAt)}</div>` : ''}
+                      ${a.proofUpdatedAt ? `<div class="text-[10px] text-emerald-700 mt-0.5">Update: ${formatDateTimeID(a.proofUpdatedAt)}</div>` : ''}
                     </div>
                     <div class="flex flex-col items-end gap-1.5 shrink-0">
-                      <div class="text-right text-xs font-extrabold text-teal-700 tabular-nums">${formatRupiah(a.currentBalance)}</div>
+                      <span class="text-xs font-extrabold text-teal-700 tabular-nums">${formatRupiah(a.currentBalance)}</span>
                       ${a.proofImage ? `
                         <button onclick="viewAccountProof('${a.id}')" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-50 text-indigo-600 text-[10px] font-bold hover:bg-indigo-100">
-                          <i data-lucide="image" class="w-3 h-3"></i> Lihat Bukti
+                          <i data-lucide="image" class="w-3 h-3"></i> Bukti
                         </button>
                       ` : ''}
                     </div>
@@ -938,11 +939,21 @@
           `}
         </div>
 
-        ${renderPeriodFilter()}
+        <div class="bg-white rounded-2xl p-3 border border-slate-200/80 shadow-sm flex items-center justify-between gap-2">
+          <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+            <i data-lucide="calendar" class="w-3.5 h-3.5 text-indigo-600"></i> Periode
+          </span>
+          <select onchange="setPeriod(this.value)" class="text-xs font-semibold bg-slate-100 text-slate-700 rounded-lg px-2.5 py-1.5 outline-none">
+            <option value="1" ${state.periodMonths === 1 ? 'selected' : ''}>1 Bulan</option>
+            <option value="3" ${state.periodMonths === 3 ? 'selected' : ''}>3 Bulan</option>
+            <option value="6" ${state.periodMonths === 6 ? 'selected' : ''}>6 Bulan</option>
+            <option value="0" ${state.periodMonths === 0 ? 'selected' : ''}>Semua</option>
+          </select>
+        </div>
 
         <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm">
           <h2 class="text-xs font-bold text-slate-800 mb-2.5 flex items-center gap-1.5">
-            <i data-lucide="list" class="w-3.5 h-3.5 text-indigo-600"></i> Detail Transaksi (${combined.length})
+            <i data-lucide="list" class="w-3.5 h-3.5 text-indigo-600"></i> Transaksi (${combined.length})
           </h2>
           ${combined.length === 0 ? `<p class="text-xs text-slate-400 text-center py-4">Tidak ada transaksi di periode ini.</p>` : `
             <div class="space-y-2">
@@ -950,13 +961,17 @@
                 <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-100">
                   <div class="min-w-0 flex-1">
                     <div class="text-xs font-bold text-slate-800 break-words">${escapeHtml(tx.note)}</div>
-                    <div class="text-[10px] text-slate-500">${formatDateID(tx.date)} • ${escapeHtml(getAccountName(tx.accountId))}</div>
+                    <div class="text-[10px] text-slate-500">${formatDateID(tx.date)} • ${escapeHtml(getAccountLabel(tx.accountId))}</div>
                   </div>
-                  <div class="flex items-center gap-2 shrink-0">
+                  <div class="flex items-center gap-1.5 shrink-0">
                     <span class="text-xs font-extrabold tabular-nums ${tx.txType === 'income' ? 'text-emerald-600' : 'text-rose-600'}">
                       ${tx.txType === 'income' ? '+' : '-'} ${formatRupiah(tx.amount)}
                     </span>
-                    ${tx.image ? `<button onclick="openImageModal('${tx.image}', '${escapeHtml(tx.note)}')" class="p-1.5 rounded-lg bg-indigo-50 text-indigo-600" title="Lihat Bukti"><i data-lucide="image" class="w-3.5 h-3.5"></i></button>` : ''}
+                    ${tx.image ? `
+                      <button onclick="openPreviewModal({ title: '${escapeHtml(tx.note)}', subtitle: '${formatDateID(tx.date)}', dataUrl: '${tx.image}', fileType: 'image', fileName: 'bukti.jpg' })" class="p-1.5 rounded-lg bg-indigo-50 text-indigo-600" title="Lihat Bukti">
+                        <i data-lucide="image" class="w-3.5 h-3.5"></i>
+                      </button>
+                    ` : ''}
                   </div>
                 </div>
               `).join('')}
@@ -966,12 +981,75 @@
       `;
     }
 
-    // =========================================================
-    // 5. HALAMAN UTAMA (HOME)
-    // =========================================================
+    function renderDocsSection(uploader) {
+      const editItem = state.editing.type === 'docs' ? state.data.documents.find(d => d.id === state.editing.id) : null;
+      const temp = state.tempFiles.docs || {};
+      return `
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-bold text-slate-800">Dokumen Penting (${state.data.documents.length})</h2>
+          <button onclick="toggleForm('docs')" class="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold">
+            <i data-lucide="${state.showForms.docs ? 'x' : 'plus'}" class="w-4 h-4"></i> ${state.showForms.docs ? 'Tutup' : 'Upload'}
+          </button>
+        </div>
+
+        ${state.showForms.docs ? `
+          <form onsubmit="submitDoc(event,'${uploader}')" class="bg-white rounded-2xl p-4 border border-indigo-200 shadow-sm space-y-3 fade-in">
+            <h3 class="text-xs font-bold text-indigo-700">${editItem ? 'Edit Dokumen' : `Upload Dokumen (${uploader})`}</h3>
+            <input name="title" maxlength="40" required value="${escapeHtml(editItem?.title || '')}" placeholder="Judul Dokumen" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+            <select name="category" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
+              ${['Arsip', 'Keluarga', 'Keuangan', 'Kendaraan', 'Lainnya'].map(c => `<option value="${c}" ${editItem?.category === c ? 'selected' : ''}>${c}</option>`).join('')}
+            </select>
+            <input name="note" maxlength="100" value="${escapeHtml(editItem?.note || '')}" placeholder="Catatan singkat (opsional)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Upload Gambar atau PDF (maks. 2 MB)</label>
+              <input type="file" accept="image/*,application/pdf,.pdf" onchange="handleDocFile(this)" class="w-full text-xs text-slate-500" />
+              ${temp.fileData ? `
+                <div class="mt-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="text-xs font-bold text-slate-800 truncate">${escapeHtml(temp.fileName || 'File siap')}</div>
+                    <div class="text-[10px] text-slate-500">${temp.fileType === 'pdf' ? 'PDF' : 'Gambar'} ${temp.fileSize ? `• ${escapeHtml(temp.fileSize)}` : ''}</div>
+                  </div>
+                  <button type="button" onclick="state.tempFiles.docs={fileData:'',fileType:'',fileName:'',fileSize:''};render();" class="p-1 rounded-lg bg-rose-50 text-rose-600">
+                    <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+              ` : ''}
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">Simpan</button>
+          </form>
+        ` : ''}
+
+        <div class="space-y-2.5">
+          ${state.data.documents.length === 0 ? `<p class="text-xs text-slate-400 text-center py-6 bg-white rounded-2xl border">Belum ada dokumen penting.</p>` : state.data.documents.map(d => {
+            const isPdf = d.fileType === 'pdf';
+            const badge = d.uploadedBy === 'Istri' ? 'bg-pink-100 text-pink-700' : 'bg-indigo-100 text-indigo-700';
+            return `
+              <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm flex items-start justify-between gap-2">
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-1.5 mb-0.5">
+                    <span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${badge}">Dari ${escapeHtml(d.uploadedBy)}</span>
+                    <span class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-slate-100 text-slate-600">${escapeHtml(d.category)}</span>
+                    ${d.fileData ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${isPdf ? 'bg-rose-100 text-rose-700' : 'bg-sky-100 text-sky-700'}">${isPdf ? 'PDF' : 'Gambar'}</span>` : ''}
+                  </div>
+                  <div class="text-xs font-bold text-slate-800 break-words">${escapeHtml(d.title)}</div>
+                  <div class="text-[11px] text-slate-500 break-words">${escapeHtml(d.note || 'Tanpa catatan')}</div>
+                  <div class="text-[10px] text-slate-400 mt-0.5">${formatDateID(d.date)}${d.fileSize ? ` • ${escapeHtml(d.fileSize)}` : ''}</div>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  ${d.fileData ? `<button onclick="viewDoc('${d.id}')" class="p-2 rounded-lg bg-indigo-50 text-indigo-600" title="Buka"><i data-lucide="eye" class="w-3.5 h-3.5"></i></button>` : ''}
+                  <button onclick="editDoc('${d.id}')" class="p-2 rounded-lg bg-slate-100 text-slate-600"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                  <button onclick="deleteDoc('${d.id}')" class="p-2 rounded-lg bg-slate-100 text-rose-500"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
     function renderHome() {
-      const pendingApprovals = state.data.plans.filter(p => p.needApproval === 'Iya' && p.approvalStatus === 'Menunggu Approval').length;
-      const uncheckedNotes = state.data.notes.filter(n => !n.checked).length;
+      const pendingApprovals = state.data.plans.filter(p => p.needApproval === 'Iya' && p.approvalStatus === 'Pending').length;
+      const unreadNotes = state.data.notes.filter(n => !n.checked).length;
 
       return `
         <div class="flex-1 flex flex-col justify-between p-5 bg-gradient-to-b from-slate-900 via-slate-800 to-slate-900 text-white min-h-screen">
@@ -979,14 +1057,10 @@
             <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center mx-auto shadow-lg mb-4">
               <i data-lucide="wallet" class="w-8 h-8 text-white"></i>
             </div>
-            <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight break-words px-2">SofunHappy Daily Tracker</h1>
+            <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight break-words">SofunHappy Daily Tracker</h1>
             <p class="text-xs text-slate-300 mt-1.5 max-w-xs mx-auto leading-relaxed">
               Dashboard keuangan suami & istri yang rapi, transparan, dan mudah diakses di smartphone.
             </p>
-            <div class="inline-flex items-center gap-1.5 mt-3 px-3 py-1 rounded-full bg-white/10 text-[11px] text-emerald-300 font-medium">
-              <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-              Tersinkron Lokal di Browser
-            </div>
           </div>
 
           <div class="space-y-4 my-8">
@@ -997,9 +1071,9 @@
               <div class="flex-1 min-w-0">
                 <div class="flex flex-wrap items-center justify-between gap-1.5">
                   <h2 class="text-base font-bold text-slate-900">Dashboard Suami</h2>
-                  ${uncheckedNotes > 0 ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700">${uncheckedNotes} Notes</span>` : ''}
+                  ${unreadNotes > 0 ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700">${unreadNotes} Notes</span>` : ''}
                 </div>
-                <p class="text-xs text-slate-500 mt-0.5 break-words">Kelola rekening, transaksi, rencana, hutang & notes</p>
+                <p class="text-xs text-slate-500 mt-0.5">Kelola rekening, transaksi, rencana, hutang & dokumen</p>
               </div>
               <i data-lucide="chevron-right" class="w-5 h-5 text-slate-400 shrink-0"></i>
             </button>
@@ -1013,24 +1087,21 @@
                   <h2 class="text-base font-bold text-slate-900">Dashboard Istri</h2>
                   ${pendingApprovals > 0 ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">${pendingApprovals} Approval</span>` : ''}
                 </div>
-                <p class="text-xs text-slate-500 mt-0.5 break-words">Pantau saldo, cek bukti, approve rencana & hutang</p>
+                <p class="text-xs text-slate-500 mt-0.5">Pantau saldo, cek bukti, approval rencana & hutang</p>
               </div>
               <i data-lucide="chevron-right" class="w-5 h-5 text-slate-400 shrink-0"></i>
             </button>
           </div>
 
           <div class="text-center pb-4 space-y-2">
-            <button onclick="resetToDummyData()" class="text-[11px] text-slate-400 underline hover:text-white">Reset Data Contoh</button>
-            <p class="text-[10px] text-slate-500">SofunHappy Daily Tracker</p>
+            <button onclick="resetDemoData()" class="text-[11px] text-slate-400 underline hover:text-white">Reset Data Contoh</button>
+            <p class="text-[10px] text-slate-500">SofunHappy Daily Tracker • localStorage</p>
           </div>
         </div>
       `;
     }
 
-    // =========================================================
-    // 6. INTERFACE SUAMI (8 TAB LENGKAP)
-    // =========================================================
-    function renderHusbandTabs() {
+    function renderHusband() {
       const tabs = [
         { id: 'dashboard', label: 'Dashboard Suami', icon: 'layout-dashboard' },
         { id: 'accounts', label: 'Rekening Bank', icon: 'landmark' },
@@ -1041,33 +1112,14 @@
         { id: 'notes', label: 'Notes & Checklist', icon: 'message-square-text' },
         { id: 'docs', label: 'Dokumen Penting', icon: 'folder-lock' }
       ];
-      return `
-        <nav class="sticky top-[57px] z-20 bg-white border-b border-slate-200 px-2 py-2 flex gap-1.5 overflow-x-auto no-scrollbar">
-          ${tabs.map(t => {
-            const active = state.husbandTab === t.id;
-            return `
-              <button onclick="setHusbandTab('${t.id}')" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap ${
-                active ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }">
-                <i data-lucide="${t.icon}" class="w-3.5 h-3.5"></i> ${t.label}
-              </button>
-            `;
-          }).join('')}
-        </nav>
-      `;
-    }
 
-    function renderHusband() {
       let body = '';
-
       if (state.husbandTab === 'dashboard') {
         body = `
-          ${renderSummaryAndTransactions()}
+          ${renderSummaryAndCashflow()}
           <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm">
-            <div class="flex items-center justify-between mb-2.5">
-              <h2 class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                <i data-lucide="message-square-text" class="w-3.5 h-3.5 text-amber-500"></i> Notes dari Istri & Checklist
-              </h2>
+            <div class="flex items-center justify-between mb-2">
+              <h2 class="text-xs font-bold text-slate-800">Notes dari Istri & Checklist</h2>
               <button onclick="setHusbandTab('notes')" class="text-[11px] font-semibold text-indigo-600">Kelola</button>
             </div>
             ${state.data.notes.length === 0 ? `<p class="text-xs text-slate-400 text-center py-3">Belum ada notes.</p>` : `
@@ -1078,7 +1130,7 @@
                       <i data-lucide="${n.checked ? 'check-square' : 'square'}" class="w-4 h-4 mt-0.5 shrink-0 text-${n.checked ? 'emerald' : 'slate'}-500"></i>
                       <div class="min-w-0 flex-1">
                         <p class="text-xs break-words ${n.checked ? 'line-through text-slate-400' : 'text-slate-800 font-medium'}">${escapeHtml(n.text)}</p>
-                        ${n.reply ? `<p class="text-[11px] text-indigo-600 mt-1 break-words">Balasan: ${escapeHtml(n.reply)}</p>` : `<p class="text-[10px] text-amber-600 mt-1">Belum dibalas</p>`}
+                        ${n.reply ? `<p class="text-[11px] text-indigo-600 mt-1 break-words">Balasan: ${escapeHtml(n.reply)}</p>` : ''}
                       </div>
                     </div>
                   </div>
@@ -1093,32 +1145,19 @@
         body = `
           <div class="flex items-center justify-between gap-2">
             <h2 class="text-sm font-bold text-slate-800">Rekening Bank</h2>
-            <button onclick="toggleForm('accounts')" class="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold">
+            <button onclick="toggleForm('accounts')" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold">
               <i data-lucide="${state.showForms.accounts ? 'x' : 'plus'}" class="w-4 h-4"></i> ${state.showForms.accounts ? 'Tutup' : 'Tambah'}
             </button>
           </div>
           ${state.showForms.accounts ? `
             <form onsubmit="submitAccount(event)" class="bg-white rounded-2xl p-4 border border-indigo-200 shadow-sm space-y-3 fade-in">
-              <h3 class="text-xs font-bold text-indigo-700">${editItem ? 'Edit Rekening' : 'Tambah Rekening Baru'}</h3>
-              <div>
-                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Bank (maks 16 karakter)</label>
-                <input name="bank" maxlength="16" required value="${escapeHtml(editItem?.bank || '')}" placeholder="BCA Utama" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
-              </div>
-              <div>
-                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Nomor Rekening (maks 20 angka)</label>
-                <input name="number" maxlength="20" oninput="handleNumericOnly(this,20)" required value="${escapeHtml(editItem?.number || '')}" placeholder="1234567890" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs tabular-nums" />
-              </div>
-              <div>
-                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Jenis Rekening</label>
-                <select name="jenis" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
-                  <option value="Tabungan Transaksi" ${(editItem?.jenis || 'Tabungan Transaksi') === 'Tabungan Transaksi' ? 'selected' : ''}>Tabungan Transaksi</option>
-                  <option value="Tabungan Rutin" ${editItem?.jenis === 'Tabungan Rutin' ? 'selected' : ''}>Tabungan Rutin</option>
-                </select>
-              </div>
-              <div>
-                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Saldo Awal (Rp)</label>
-                <input name="initialBalance" oninput="handleNominalInput(this)" required value="${editItem ? formatNumberDots(editItem.initialBalance) : ''}" placeholder="5.000.000" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs tabular-nums" />
-              </div>
+              <input name="bank" maxlength="50" required value="${escapeHtml(editItem?.bank || '')}" placeholder="Bank (maks. 50 karakter)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+              <select name="jenis" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
+                <option value="Tabungan Transaksi" ${(editItem?.jenis || 'Tabungan Transaksi') === 'Tabungan Transaksi' ? 'selected' : ''}>Tabungan Transaksi</option>
+                <option value="Tabungan Rutin" ${editItem?.jenis === 'Tabungan Rutin' ? 'selected' : ''}>Tabungan Rutin</option>
+              </select>
+              <input name="number" maxlength="20" inputmode="numeric" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,20)" required value="${escapeHtml(editItem?.number || '')}" placeholder="Nomor Rekening (maks. 20 angka)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs tabular-nums" />
+              <input name="initialBalance" inputmode="numeric" oninput="this.value=formatDots(this.value)" required value="${editItem ? formatDots(editItem.initialBalance) : ''}" placeholder="Saldo Awal (contoh: 5.000.000)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs tabular-nums" />
               <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">Submit</button>
             </form>
           ` : ''}
@@ -1131,146 +1170,97 @@
                     <div class="min-w-0 flex-1">
                       <div class="flex flex-wrap items-center gap-1.5">
                         <span class="text-sm font-bold text-slate-800 break-words">${escapeHtml(a.bank)}</span>
-                        <span class="px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${badge}">${escapeHtml(a.jenis)}</span>
+                        <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${badge}">${escapeHtml(a.jenis)}</span>
                       </div>
                       <div class="text-[11px] text-slate-500 tabular-nums">${escapeHtml(a.number)}</div>
                       <div class="text-xs font-extrabold text-teal-700 tabular-nums mt-1">Saldo: ${formatRupiah(a.currentBalance)}</div>
-                      ${a.proofUpdatedAt ? `<div class="text-[10px] text-emerald-700 font-medium mt-0.5 break-words">Update: ${escapeHtml(a.proofUpdatedAt)}</div>` : ''}
+                      ${a.proofUpdatedAt ? `<div class="text-[10px] text-emerald-700 mt-0.5">Update: ${formatDateTimeID(a.proofUpdatedAt)}</div>` : ''}
                     </div>
-                    <div class="flex flex-col gap-1.5 shrink-0">
+                    <div class="flex gap-1 shrink-0">
                       <button onclick="editAccount('${a.id}')" class="p-2 rounded-lg bg-slate-100 text-slate-600"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
                       <button onclick="deleteAccount('${a.id}')" class="p-2 rounded-lg bg-slate-100 text-rose-500"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
                     </div>
                   </div>
                   <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-2">
-                    <input type="file" id="acc-proof-${a.id}" accept="image/*" class="hidden" onchange="handleAccountProofUpload(this,'${a.id}')" />
-                    <button type="button" onclick="document.getElementById('acc-proof-${a.id}').click()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-50 text-teal-700 text-[11px] font-bold hover:bg-teal-100">
-                      <i data-lucide="upload" class="w-3.5 h-3.5"></i> ${a.proofImage ? 'Ganti Bukti' : 'Upload Bukti'}
-                    </button>
+                    <label class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-50 text-teal-700 text-[11px] font-bold hover:bg-teal-100">
+                      <i data-lucide="upload" class="w-3.5 h-3.5"></i> ${a.proofImage ? 'Ganti Bukti Saldo' : 'Upload Bukti Saldo'}
+                      <input type="file" accept="image/*" class="hidden" onchange="handleAccountProofUpload('${a.id}', this)" />
+                    </label>
                     ${a.proofImage ? `
-                      <button type="button" onclick="viewAccountProof('${a.id}')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 text-indigo-600 text-[11px] font-bold hover:bg-indigo-100">
+                      <button onclick="viewAccountProof('${a.id}')" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-50 text-indigo-600 text-[11px] font-bold hover:bg-indigo-100">
                         <i data-lucide="image" class="w-3.5 h-3.5"></i> Lihat Bukti
                       </button>
-                    ` : `<span class="text-[10px] text-slate-400">Belum ada bukti saldo</span>`}
+                    ` : ''}
                   </div>
                 </div>
               `;
             }).join('')}
           </div>
-          <button onclick="state.editing={type:null,id:null};state.showForms.accounts=true;render();window.scrollTo({top:0,behavior:'smooth'});" class="w-full py-2.5 rounded-xl border-2 border-dashed border-indigo-300 text-indigo-600 text-xs font-bold flex items-center justify-center gap-1.5">
-            <i data-lucide="plus" class="w-4 h-4"></i> Tambah Rekening Bank
-          </button>
         `;
-      } else if (state.husbandTab === 'incomes') {
-        const editItem = state.editing.type === 'incomes' ? state.data.incomes.find(i => i.id === state.editing.id) : null;
-        const list = [...state.data.incomes].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      } else if (state.husbandTab === 'incomes' || state.husbandTab === 'expenses') {
+        const type = state.husbandTab;
+        const isInc = type === 'incomes';
+        const editItem = state.editing.type === type ? state.data[type].find(x => x.id === state.editing.id) : null;
+        const list = [...state.data[type]].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
         body = `
           <div class="flex items-center justify-between gap-2">
-            <h2 class="text-sm font-bold text-slate-800">Input Pemasukan</h2>
-            <button onclick="toggleForm('incomes')" class="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold">
-              <i data-lucide="${state.showForms.incomes ? 'x' : 'plus'}" class="w-4 h-4"></i> ${state.showForms.incomes ? 'Tutup' : 'Tambah'}
+            <h2 class="text-sm font-bold text-slate-800">${isInc ? 'Input Pemasukan' : 'Input Pengeluaran'}</h2>
+            <button onclick="toggleForm('${type}')" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl ${isInc ? 'bg-emerald-600' : 'bg-rose-600'} text-white text-xs font-semibold">
+              <i data-lucide="${state.showForms[type] ? 'x' : 'plus'}" class="w-4 h-4"></i> ${state.showForms[type] ? 'Tutup' : 'Tambah'}
             </button>
           </div>
-          ${state.showForms.incomes ? `
-            <form onsubmit="submitIncome(event)" class="bg-white rounded-2xl p-4 border border-emerald-200 shadow-sm space-y-3 fade-in">
-              <h3 class="text-xs font-bold text-emerald-700">${editItem ? 'Edit Pemasukan' : 'Tambah Pemasukan Baru'}</h3>
+          ${state.showForms[type] ? `
+            <form onsubmit="submitTx(event,'${type}')" class="bg-white rounded-2xl p-4 border ${isInc ? 'border-emerald-200' : 'border-rose-200'} shadow-sm space-y-3 fade-in">
               <input name="date" type="date" required value="${editItem?.date || getTodayStr()}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
-              <input name="amount" oninput="handleNominalInput(this)" required value="${editItem ? formatNumberDots(editItem.amount) : ''}" placeholder="Nominal (Rp)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs tabular-nums" />
+              <input name="amount" inputmode="numeric" oninput="this.value=formatDots(this.value)" required value="${editItem ? formatDots(editItem.amount) : ''}" placeholder="Nominal (Rp)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs tabular-nums" />
               <select name="accountId" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
                 ${state.data.accounts.map(a => `<option value="${a.id}" ${editItem?.accountId === a.id ? 'selected' : ''}>${escapeHtml(a.bank)} (${escapeHtml(a.jenis)})</option>`).join('')}
               </select>
-              <input name="note" maxlength="30" required value="${escapeHtml(editItem?.note || '')}" placeholder="Keterangan (maks 30 karakter)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+              <input name="note" maxlength="30" required value="${escapeHtml(editItem?.note || '')}" placeholder="Keterangan (maks. 30 karakter)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
               <div>
                 <label class="block text-[11px] font-semibold text-slate-600 mb-1">Upload Bukti (opsional)</label>
-                <input type="file" accept="image/*" onchange="handleImageUpload(this,'incomes','inc-prev')" class="w-full text-xs text-slate-500" />
-                <div id="inc-prev">${state.tempImages.incomes ? `<img src="${state.tempImages.incomes}" class="h-20 mt-2 rounded-lg border object-cover" />` : ''}</div>
+                <input type="file" accept="image/*" onchange="handleTxImage(this,'${type}')" class="w-full text-xs text-slate-500" />
+                ${state.tempFiles[type] ? `<img src="${state.tempFiles[type]}" class="h-20 mt-2 rounded-lg border object-cover" />` : ''}
               </div>
-              <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">Submit</button>
+              <button type="submit" class="w-full py-2.5 rounded-xl ${isInc ? 'bg-emerald-600' : 'bg-rose-600'} text-white text-xs font-bold">Submit</button>
             </form>
           ` : ''}
           <div class="space-y-2.5">
-            ${list.length === 0 ? `<p class="text-xs text-slate-400 text-center py-6 bg-white rounded-2xl border">Belum ada pemasukan.</p>` : list.map(i => `
+            ${list.length === 0 ? `<p class="text-xs text-slate-400 text-center py-6 bg-white rounded-2xl border">Belum ada data.</p>` : list.map(tx => `
               <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm flex items-center justify-between gap-2">
                 <div class="min-w-0 flex-1">
-                  <div class="text-xs font-bold text-slate-800 break-words">${escapeHtml(i.note)}</div>
-                  <div class="text-[11px] text-slate-500">${formatDateID(i.date)} • ${escapeHtml(getAccountName(i.accountId))}</div>
-                  <div class="text-xs font-extrabold text-emerald-600 tabular-nums mt-0.5">+ ${formatRupiah(i.amount)}</div>
+                  <div class="text-xs font-bold text-slate-800 break-words">${escapeHtml(tx.note)}</div>
+                  <div class="text-[11px] text-slate-500">${formatDateID(tx.date)} • ${escapeHtml(getAccountLabel(tx.accountId))}</div>
+                  <div class="text-xs font-extrabold tabular-nums mt-0.5 ${isInc ? 'text-emerald-600' : 'text-rose-600'}">${isInc ? '+' : '-'} ${formatRupiah(tx.amount)}</div>
                 </div>
-                <div class="flex items-center gap-1.5 shrink-0">
-                  ${i.image ? `<button onclick="openImageModal('${i.image}','${escapeHtml(i.note)}')" class="p-2 rounded-lg bg-emerald-50 text-emerald-600"><i data-lucide="image" class="w-3.5 h-3.5"></i></button>` : ''}
-                  <button onclick="editIncome('${i.id}')" class="p-2 rounded-lg bg-slate-100 text-slate-600"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
-                  <button onclick="deleteIncome('${i.id}')" class="p-2 rounded-lg bg-slate-100 text-rose-500"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                <div class="flex items-center gap-1 shrink-0">
+                  ${tx.image ? `<button onclick="openPreviewModal({title:'${escapeHtml(tx.note)}',subtitle:'${formatDateID(tx.date)}',dataUrl:'${tx.image}',fileType:'image',fileName:'bukti.jpg'})" class="p-2 rounded-lg bg-indigo-50 text-indigo-600"><i data-lucide="image" class="w-3.5 h-3.5"></i></button>` : ''}
+                  <button onclick="editTx('${type}','${tx.id}')" class="p-2 rounded-lg bg-slate-100 text-slate-600"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                  <button onclick="deleteTx('${type}','${tx.id}')" class="p-2 rounded-lg bg-slate-100 text-rose-500"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
                 </div>
               </div>
             `).join('')}
           </div>
-          <button onclick="state.editing={type:null,id:null};state.tempImages.incomes='';state.showForms.incomes=true;render();window.scrollTo({top:0,behavior:'smooth'});" class="w-full py-2.5 rounded-xl border-2 border-dashed border-emerald-300 text-emerald-600 text-xs font-bold flex items-center justify-center gap-1.5">
-            <i data-lucide="plus" class="w-4 h-4"></i> Tambah Pemasukan
-          </button>
-        `;
-      } else if (state.husbandTab === 'expenses') {
-        const editItem = state.editing.type === 'expenses' ? state.data.expenses.find(x => x.id === state.editing.id) : null;
-        const list = [...state.data.expenses].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-        body = `
-          <div class="flex items-center justify-between gap-2">
-            <h2 class="text-sm font-bold text-slate-800">Input Pengeluaran</h2>
-            <button onclick="toggleForm('expenses')" class="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-semibold">
-              <i data-lucide="${state.showForms.expenses ? 'x' : 'plus'}" class="w-4 h-4"></i> ${state.showForms.expenses ? 'Tutup' : 'Tambah'}
-            </button>
-          </div>
-          ${state.showForms.expenses ? `
-            <form onsubmit="submitExpense(event)" class="bg-white rounded-2xl p-4 border border-rose-200 shadow-sm space-y-3 fade-in">
-              <h3 class="text-xs font-bold text-rose-700">${editItem ? 'Edit Pengeluaran' : 'Tambah Pengeluaran Baru'}</h3>
-              <input name="date" type="date" required value="${editItem?.date || getTodayStr()}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
-              <input name="amount" oninput="handleNominalInput(this)" required value="${editItem ? formatNumberDots(editItem.amount) : ''}" placeholder="Nominal (Rp)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs tabular-nums" />
-              <select name="accountId" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
-                ${state.data.accounts.map(a => `<option value="${a.id}" ${editItem?.accountId === a.id ? 'selected' : ''}>${escapeHtml(a.bank)} (${escapeHtml(a.jenis)})</option>`).join('')}
-              </select>
-              <input name="note" maxlength="30" required value="${escapeHtml(editItem?.note || '')}" placeholder="Keterangan (maks 30 karakter)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
-              <div>
-                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Upload Bukti (opsional)</label>
-                <input type="file" accept="image/*" onchange="handleImageUpload(this,'expenses','exp-prev')" class="w-full text-xs text-slate-500" />
-                <div id="exp-prev">${state.tempImages.expenses ? `<img src="${state.tempImages.expenses}" class="h-20 mt-2 rounded-lg border object-cover" />` : ''}</div>
-              </div>
-              <button type="submit" class="w-full py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold">Submit</button>
-            </form>
-          ` : ''}
-          <div class="space-y-2.5">
-            ${list.length === 0 ? `<p class="text-xs text-slate-400 text-center py-6 bg-white rounded-2xl border">Belum ada pengeluaran.</p>` : list.map(e => `
-              <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm flex items-center justify-between gap-2">
-                <div class="min-w-0 flex-1">
-                  <div class="text-xs font-bold text-slate-800 break-words">${escapeHtml(e.note)}</div>
-                  <div class="text-[11px] text-slate-500">${formatDateID(e.date)} • ${escapeHtml(getAccountName(e.accountId))}</div>
-                  <div class="text-xs font-extrabold text-rose-600 tabular-nums mt-0.5">- ${formatRupiah(e.amount)}</div>
-                </div>
-                <div class="flex items-center gap-1.5 shrink-0">
-                  ${e.image ? `<button onclick="openImageModal('${e.image}','${escapeHtml(e.note)}')" class="p-2 rounded-lg bg-rose-50 text-rose-600"><i data-lucide="image" class="w-3.5 h-3.5"></i></button>` : ''}
-                  <button onclick="editExpense('${e.id}')" class="p-2 rounded-lg bg-slate-100 text-slate-600"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
-                  <button onclick="deleteExpense('${e.id}')" class="p-2 rounded-lg bg-slate-100 text-rose-500"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
-                </div>
-              </div>
-            `).join('')}
-          </div>
-          <button onclick="state.editing={type:null,id:null};state.tempImages.expenses='';state.showForms.expenses=true;render();window.scrollTo({top:0,behavior:'smooth'});" class="w-full py-2.5 rounded-xl border-2 border-dashed border-rose-300 text-rose-600 text-xs font-bold flex items-center justify-center gap-1.5">
-            <i data-lucide="plus" class="w-4 h-4"></i> Tambah Pengeluaran
-          </button>
         `;
       } else if (state.husbandTab === 'plans') {
         const editItem = state.editing.type === 'plans' ? state.data.plans.find(p => p.id === state.editing.id) : null;
         body = `
           <div class="flex items-center justify-between gap-2">
             <h2 class="text-sm font-bold text-slate-800">Rencana Pengeluaran</h2>
-            <button onclick="toggleForm('plans')" class="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-500 text-white text-xs font-semibold">
+            <button onclick="toggleForm('plans')" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-500 text-white text-xs font-semibold">
               <i data-lucide="${state.showForms.plans ? 'x' : 'plus'}" class="w-4 h-4"></i> ${state.showForms.plans ? 'Tutup' : 'Tambah'}
             </button>
           </div>
           ${state.showForms.plans ? `
             <form onsubmit="submitPlan(event)" class="bg-white rounded-2xl p-4 border border-amber-200 shadow-sm space-y-3 fade-in">
-              <h3 class="text-xs font-bold text-amber-700">${editItem ? 'Edit Rencana' : 'Tambah Rencana Baru'}</h3>
-              <input name="title" maxlength="30" required value="${escapeHtml(editItem?.title || '')}" placeholder="Rencana Pengeluaran (maks 30 karakter)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
-              <input name="amount" oninput="handleNominalInput(this)" required value="${editItem ? formatNumberDots(editItem.amount) : ''}" placeholder="Nominal (Rp)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs tabular-nums" />
+              <input name="title" maxlength="30" required value="${escapeHtml(editItem?.title || '')}" placeholder="Rencana Pengeluaran (maks. 30 karakter)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+              <input name="amount" inputmode="numeric" oninput="this.value=formatDots(this.value)" required value="${editItem ? formatDots(editItem.amount) : ''}" placeholder="Nominal (Rp)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs tabular-nums" />
+              <select name="sumberDanaId" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
+                <option value="">-- Sumber Dana (Rekening Bank) --</option>
+                ${state.data.accounts.map(a => `<option value="${a.id}" ${editItem?.sumberDanaId === a.id ? 'selected' : ''}>${escapeHtml(a.bank)} (${escapeHtml(a.jenis)})</option>`).join('')}
+              </select>
               <input name="deadline" type="date" required value="${editItem?.deadline || getTodayStr()}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
-              <div class="grid grid-cols-2 gap-2.5">
+              <div class="grid grid-cols-2 gap-2">
                 <select name="status" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
                   <option value="Unpaid" ${editItem?.status === 'Unpaid' ? 'selected' : ''}>Unpaid</option>
                   <option value="Done" ${editItem?.status === 'Done' ? 'selected' : ''}>Done</option>
@@ -1284,20 +1274,22 @@
             </form>
           ` : ''}
           <div class="space-y-2.5">
-            ${state.data.plans.length === 0 ? `<p class="text-xs text-slate-400 text-center py-6 bg-white rounded-2xl border">Belum ada rencana pengeluaran.</p>` : state.data.plans.map(p => {
-              const badge = p.approvalStatus === 'Disetujui' ? 'bg-emerald-100 text-emerald-700' : p.approvalStatus === 'Ditolak' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700';
+            ${state.data.plans.map(p => {
+              const appBadge = p.approvalStatus === 'Approved' ? 'bg-emerald-100 text-emerald-700' : p.approvalStatus === 'Rejected' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700';
+              const appText = p.approvalStatus === 'Approved' ? 'Disetujui Istri' : p.approvalStatus === 'Rejected' ? 'Ditolak Istri' : 'Menunggu Approval';
               return `
                 <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm flex items-start justify-between gap-2">
                   <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-1.5 mb-0.5">
                       <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-600">${escapeHtml(p.status)}</span>
-                      ${p.needApproval === 'Iya' ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${badge}">${escapeHtml(p.approvalStatus)}</span>` : ''}
+                      ${p.needApproval === 'Iya' ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${appBadge}">${appText}</span>` : ''}
                     </div>
                     <div class="text-xs font-bold text-slate-800 break-words">${escapeHtml(p.title)}</div>
                     <div class="text-[11px] text-slate-500">${formatDateID(p.deadline)} • <b class="tabular-nums text-slate-700">${formatRupiah(p.amount)}</b></div>
-                    ${p.wifeNote ? `<p class="text-[11px] text-indigo-600 mt-1 break-words">Catatan Istri: "${escapeHtml(p.wifeNote)}"</p>` : ''}
+                    <div class="text-[10px] text-teal-700 font-medium mt-0.5 break-words">Sumber Dana: ${p.sumberDanaId ? escapeHtml(getAccountLabel(p.sumberDanaId)) : 'Belum dipilih'}</div>
+                    ${p.wifeNote ? `<div class="text-[11px] text-indigo-600 mt-1 break-words">Catatan Istri: "${escapeHtml(p.wifeNote)}"</div>` : ''}
                   </div>
-                  <div class="flex flex-col gap-1.5 shrink-0">
+                  <div class="flex gap-1 shrink-0">
                     <button onclick="editPlan('${p.id}')" class="p-2 rounded-lg bg-slate-100 text-slate-600"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
                     <button onclick="deletePlan('${p.id}')" class="p-2 rounded-lg bg-slate-100 text-rose-500"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
                   </div>
@@ -1305,29 +1297,20 @@
               `;
             }).join('')}
           </div>
-          <button onclick="state.editing={type:null,id:null};state.showForms.plans=true;render();window.scrollTo({top:0,behavior:'smooth'});" class="w-full py-2.5 rounded-xl border-2 border-dashed border-amber-300 text-amber-600 text-xs font-bold flex items-center justify-center gap-1.5">
-            <i data-lucide="plus" class="w-4 h-4"></i> Tambah Rencana Pengeluaran
-          </button>
         `;
       } else if (state.husbandTab === 'debts') {
         const editItem = state.editing.type === 'debts' ? state.data.debts.find(d => d.id === state.editing.id) : null;
-        const totalDebt = state.data.debts.filter(d => d.status !== 'Done').reduce((s, d) => s + (Number(d.amount) || 0), 0);
         body = `
           <div class="flex items-center justify-between gap-2">
             <h2 class="text-sm font-bold text-slate-800">Penyelesaian Hutang</h2>
-            <button onclick="toggleForm('debts')" class="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold">
+            <button onclick="toggleForm('debts')" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold">
               <i data-lucide="${state.showForms.debts ? 'x' : 'plus'}" class="w-4 h-4"></i> ${state.showForms.debts ? 'Tutup' : 'Tambah'}
             </button>
           </div>
-          <div class="rounded-2xl p-3.5 bg-slate-900 text-white flex items-center justify-between gap-2">
-            <span class="text-xs text-slate-300">Total Outstanding Aktif</span>
-            <span class="text-sm font-extrabold tabular-nums text-amber-400">${formatRupiah(totalDebt)}</span>
-          </div>
           ${state.showForms.debts ? `
             <form onsubmit="submitDebt(event)" class="bg-white rounded-2xl p-4 border border-slate-300 shadow-sm space-y-3 fade-in">
-              <h3 class="text-xs font-bold text-slate-800">${editItem ? 'Edit Data Hutang' : 'Tambah Data Hutang'}</h3>
-              <input name="title" maxlength="30" required value="${escapeHtml(editItem?.title || '')}" placeholder="Keterangan (maks 30 karakter)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
-              <div class="grid grid-cols-2 gap-2.5">
+              <input name="title" maxlength="30" required value="${escapeHtml(editItem?.title || '')}" placeholder="Keterangan (maks. 30 karakter)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+              <div class="grid grid-cols-2 gap-2">
                 <select name="type" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
                   ${['KPR', 'KAB', 'Pinjol', 'Lainnya'].map(t => `<option value="${t}" ${editItem?.type === t ? 'selected' : ''}>${t}</option>`).join('')}
                 </select>
@@ -1335,43 +1318,34 @@
                   ${['Berjalan Bulanan', 'Waiting', 'On Progress', 'Done'].map(s => `<option value="${s}" ${editItem?.status === s ? 'selected' : ''}>${s}</option>`).join('')}
                 </select>
               </div>
-              <input name="amount" oninput="handleNominalInput(this)" required value="${editItem ? formatNumberDots(editItem.amount) : ''}" placeholder="Nominal Outstanding (Rp)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs tabular-nums" />
+              <input name="amount" inputmode="numeric" oninput="this.value=formatDots(this.value)" required value="${editItem ? formatDots(editItem.amount) : ''}" placeholder="Nominal Outstanding (Rp)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs tabular-nums" />
               <button type="submit" class="w-full py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold">Submit</button>
             </form>
           ` : ''}
           <div class="space-y-2.5">
-            ${state.data.debts.length === 0 ? `<p class="text-xs text-slate-400 text-center py-6 bg-white rounded-2xl border">Belum ada data hutang.</p>` : state.data.debts.map(d => {
-              const sBadge = d.status === 'Done' ? 'bg-emerald-100 text-emerald-700' : d.status === 'On Progress' ? 'bg-sky-100 text-sky-700' : 'bg-amber-100 text-amber-700';
-              return `
-                <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm flex items-center justify-between gap-2">
-                  <div class="min-w-0 flex-1">
-                    <div class="flex flex-wrap items-center gap-1.5 mb-0.5">
-                      <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-700">${escapeHtml(d.type)}</span>
-                      <span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${sBadge}">${escapeHtml(d.status)}</span>
-                    </div>
-                    <div class="text-xs font-bold text-slate-800 break-words">${escapeHtml(d.title)}</div>
-                    <div class="text-xs font-extrabold text-rose-600 tabular-nums mt-0.5">${formatRupiah(d.amount)}</div>
+            ${state.data.debts.map(d => `
+              <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm flex items-start justify-between gap-2">
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-1.5 mb-0.5">
+                    <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-700">${escapeHtml(d.type)}</span>
+                    <span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${d.status === 'Done' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">${escapeHtml(d.status)}</span>
                   </div>
-                  <div class="flex flex-col gap-1.5 shrink-0">
-                    <button onclick="editDebt('${d.id}')" class="p-2 rounded-lg bg-slate-100 text-slate-600"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
-                    <button onclick="deleteDebt('${d.id}')" class="p-2 rounded-lg bg-slate-100 text-rose-500"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
-                  </div>
+                  <div class="text-xs font-bold text-slate-800 break-words">${escapeHtml(d.title)}</div>
+                  <div class="text-xs font-extrabold text-rose-600 tabular-nums mt-0.5">${formatRupiah(d.amount)}</div>
                 </div>
-              `;
-            }).join('')}
+                <div class="flex gap-1 shrink-0">
+                  <button onclick="editDebt('${d.id}')" class="p-2 rounded-lg bg-slate-100 text-slate-600"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                  <button onclick="deleteDebt('${d.id}')" class="p-2 rounded-lg bg-slate-100 text-rose-500"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                </div>
+              </div>
+            `).join('')}
           </div>
-          <button onclick="state.editing={type:null,id:null};state.showForms.debts=true;render();window.scrollTo({top:0,behavior:'smooth'});" class="w-full py-2.5 rounded-xl border-2 border-dashed border-slate-300 text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5">
-            <i data-lucide="plus" class="w-4 h-4"></i> Tambah Data Hutang
-          </button>
         `;
       } else if (state.husbandTab === 'notes') {
         body = `
-          <div class="flex items-center justify-between gap-2">
-            <h2 class="text-sm font-bold text-slate-800">Notes dari Istri & Checklist</h2>
-            <span class="text-[11px] font-semibold text-slate-500">${state.data.notes.length} Notes</span>
-          </div>
+          <h2 class="text-sm font-bold text-slate-800">Notes & Checklist</h2>
           <div class="space-y-2.5">
-            ${state.data.notes.length === 0 ? `<p class="text-xs text-slate-400 text-center py-6 bg-white rounded-2xl border">Belum ada notes dari istri.</p>` : state.data.notes.map(n => `
+            ${state.data.notes.length === 0 ? `<p class="text-xs text-slate-400 text-center py-6 bg-white rounded-2xl border">Belum ada notes.</p>` : state.data.notes.map(n => `
               <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm space-y-2.5">
                 <div class="flex items-start gap-2.5">
                   <button onclick="toggleNoteCheck('${n.id}')" class="mt-0.5 shrink-0 text-${n.checked ? 'emerald' : 'slate'}-500">
@@ -1383,8 +1357,8 @@
                   </div>
                   <button onclick="deleteNote('${n.id}')" class="p-1.5 rounded-lg text-rose-500 shrink-0"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
                 </div>
-                <form onsubmit="replyWifeNote(event,'${n.id}')" class="flex gap-2 pt-2 border-t border-slate-100">
-                  <input name="replyText" maxlength="100" value="${escapeHtml(n.reply || '')}" placeholder="Balasan untuk istri (maks 100 karakter)..." class="flex-1 min-w-0 px-3 py-1.5 rounded-xl border border-slate-200 text-xs" />
+                <form onsubmit="replyNote(event,'${n.id}')" class="flex gap-2 pt-2 border-t border-slate-100">
+                  <input name="replyText" maxlength="100" value="${escapeHtml(n.reply || '')}" placeholder="Balasan (maks. 100 karakter)..." class="flex-1 min-w-0 px-3 py-1.5 rounded-xl border border-slate-200 text-xs" />
                   <button type="submit" class="shrink-0 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">Reply</button>
                 </form>
               </div>
@@ -1397,138 +1371,66 @@
 
       return `
         ${renderHeader('Dashboard Suami', 'Kelola & laporkan keuangan keluarga', 'bg-indigo-100 text-indigo-700', 'SUAMI')}
-        ${renderHusbandTabs()}
+        <nav class="sticky top-[57px] z-20 bg-white border-b border-slate-200 px-2 py-2 flex gap-1.5 overflow-x-auto no-scrollbar">
+          ${tabs.map(t => {
+            const active = state.husbandTab === t.id;
+            return `
+              <button onclick="setHusbandTab('${t.id}')" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap ${
+                active ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }">
+                <i data-lucide="${t.icon}" class="w-3.5 h-3.5"></i> ${t.label}
+              </button>
+            `;
+          }).join('')}
+        </nav>
         <main class="p-4 space-y-4 pb-10 fade-in">${body}</main>
       `;
     }
 
-    // =========================================================
-    // 7. SHARED DOKUMEN PENTING (SUAMI & ISTRI)
-    // =========================================================
-    function renderDocsSection(uploader) {
-      const editItem = state.editing.type === 'docs' ? state.data.documents.find(d => d.id === state.editing.id) : null;
-      return `
-        <div class="flex items-center justify-between gap-2">
-          <h2 class="text-sm font-bold text-slate-800">Dokumen Penting (${state.data.documents.length})</h2>
-          <button onclick="toggleForm('docs')" class="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold">
-            <i data-lucide="${state.showForms.docs ? 'x' : 'plus'}" class="w-4 h-4"></i> ${state.showForms.docs ? 'Tutup' : 'Upload'}
-          </button>
-        </div>
-        ${state.showForms.docs ? `
-          <form onsubmit="submitDoc(event,'${uploader}')" class="bg-white rounded-2xl p-4 border border-indigo-200 shadow-sm space-y-3 fade-in">
-            <h3 class="text-xs font-bold text-indigo-700">${editItem ? 'Edit Dokumen' : `Upload Dokumen (${uploader})`}</h3>
-            <input name="title" maxlength="30" required value="${escapeHtml(editItem?.title || '')}" placeholder="Judul Dokumen (maks 30 karakter)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
-            <select name="category" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
-              ${['Arsip', 'Keluarga', 'Keuangan', 'Kendaraan', 'Lainnya'].map(c => `<option value="${c}" ${editItem?.category === c ? 'selected' : ''}>${c}</option>`).join('')}
-            </select>
-            <input name="note" maxlength="100" value="${escapeHtml(editItem?.note || '')}" placeholder="Catatan singkat (opsional)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
-            <div>
-              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Upload Gambar atau PDF (opsional, PDF maks 2 MB)</label>
-              <input type="file" accept="image/*,application/pdf,.pdf" onchange="handleDocUpload(this,'doc-prev')" class="w-full text-xs text-slate-500" />
-              <div id="doc-prev">
-                ${state.tempImages.docs ? (
-                  state.tempDocMeta.fileType === 'pdf' || String(state.tempImages.docs).startsWith('data:application/pdf')
-                    ? `<div class="mt-2 p-2.5 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-between gap-2">
-                        <div class="flex items-center gap-2 min-w-0">
-                          <i data-lucide="file-text" class="w-4 h-4 text-rose-600 shrink-0"></i>
-                          <div class="min-w-0">
-                            <div class="text-xs font-bold text-rose-800 break-words">${escapeHtml(state.tempDocMeta.fileName || 'dokumen.pdf')}</div>
-                            <div class="text-[10px] text-rose-600">PDF${state.tempDocMeta.fileSize ? ` • ${escapeHtml(state.tempDocMeta.fileSize)}` : ''}</div>
-                          </div>
-                        </div>
-                        <button type="button" onclick="clearTempImage('docs','doc-prev')" class="p-1 rounded-full bg-rose-600 text-white shrink-0"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
-                      </div>`
-                    : `<div class="mt-2 relative inline-block">
-                        <img src="${state.tempImages.docs}" class="h-20 rounded-lg border object-cover" />
-                        <button type="button" onclick="clearTempImage('docs','doc-prev')" class="absolute -top-2 -right-2 bg-rose-600 text-white rounded-full p-0.5 shadow"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
-                      </div>`
-                ) : ''}
-              </div>
-            </div>
-            <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">Simpan & Bagikan</button>
-          </form>
-        ` : ''}
-        <div class="space-y-2.5">
-          ${state.data.documents.length === 0 ? `<p class="text-xs text-slate-400 text-center py-6 bg-white rounded-2xl border">Belum ada dokumen penting.</p>` : state.data.documents.map(d => {
-            const by = d.uploadedBy || 'Suami';
-            const badge = by === 'Istri' ? 'bg-pink-100 text-pink-700' : 'bg-indigo-100 text-indigo-700';
-            const isPdf = d.fileType === 'pdf' || (d.image && String(d.image).startsWith('data:application/pdf'));
-            const hasFile = Boolean(d.image);
-            const typeBadge = hasFile
-              ? (isPdf
-                  ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-100 text-rose-700">PDF</span>`
-                  : `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-sky-100 text-sky-700">Gambar</span>`)
-              : '';
-            return `
-              <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm flex items-start justify-between gap-2">
-                <div class="min-w-0 flex-1">
-                  <div class="flex flex-wrap items-center gap-1.5 mb-0.5">
-                    <span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${badge}">Dari ${escapeHtml(by)}</span>
-                    <span class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-slate-100 text-slate-600">${escapeHtml(d.category || 'Arsip')}</span>
-                    ${typeBadge}
-                  </div>
-                  <div class="text-xs font-bold text-slate-800 break-words">${escapeHtml(d.title)}</div>
-                  <div class="text-[11px] text-slate-500 break-words">${escapeHtml(d.note || 'Tanpa catatan')}</div>
-                  ${isPdf && d.fileName ? `<div class="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-rose-600 bg-rose-50 px-2 py-0.5 rounded-md max-w-full"><i data-lucide="file-text" class="w-3 h-3 shrink-0"></i><span class="truncate">${escapeHtml(d.fileName)}</span>${d.fileSize ? `<span class="shrink-0">(${escapeHtml(d.fileSize)})</span>` : ''}</div>` : ''}
-                  <div class="text-[10px] text-slate-400 mt-0.5">${formatDateID(d.date)}</div>
-                </div>
-                <div class="flex items-center gap-1.5 shrink-0">
-                  ${hasFile ? `<button onclick="openDocModal('${d.id}')" class="px-2 py-2 rounded-lg ${isPdf ? 'bg-rose-50 text-rose-600' : 'bg-indigo-50 text-indigo-600'} inline-flex items-center gap-1 text-[10px] font-bold" title="Buka / Preview"><i data-lucide="eye" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Buka</span></button>` : ''}
-                  <button onclick="editDoc('${d.id}')" class="p-2 rounded-lg bg-slate-100 text-slate-600"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
-                  <button onclick="deleteDoc('${d.id}')" class="p-2 rounded-lg bg-slate-100 text-rose-500"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
-                </div>
-              </div>
-            `;
-          }).join('')}
-        </div>
-      `;
-    }
-
-    // =========================================================
-    // 8. INTERFACE ISTRI
-    // =========================================================
     function renderWife() {
       return `
         ${renderHeader('Dashboard Istri', 'Pantau saldo, bukti & approval rencana', 'bg-emerald-100 text-emerald-700', 'ISTRI')}
         <main class="p-4 space-y-4 pb-10 fade-in">
-          ${renderSummaryAndTransactions()}
+          ${renderSummaryAndCashflow()}
 
-          <!-- Rencana Pengeluaran & Approval -->
           <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm space-y-2.5">
             <h2 class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
               <i data-lucide="calendar-check" class="w-3.5 h-3.5 text-amber-500"></i> Rencana Pengeluaran & Approval
             </h2>
-            ${state.data.plans.length === 0 ? `<p class="text-xs text-slate-400 text-center py-3">Belum ada rencana pengeluaran.</p>` : `
+            ${state.data.plans.length === 0 ? `<p class="text-xs text-slate-400 text-center py-3">Belum ada rencana.</p>` : `
               <div class="space-y-2">
                 ${state.data.plans.map(p => {
                   const isExp = state.expandedPlanId === p.id;
-                  const badge = p.approvalStatus === 'Disetujui' ? 'bg-emerald-100 text-emerald-700' : p.approvalStatus === 'Ditolak' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700';
+                  const needsDecision = p.needApproval === 'Iya' && p.approvalStatus === 'Pending';
+                  const badge = p.approvalStatus === 'Approved' ? 'bg-emerald-100 text-emerald-700' : p.approvalStatus === 'Rejected' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700';
+                  const label = p.approvalStatus === 'Approved' ? 'Disetujui' : p.approvalStatus === 'Rejected' ? 'Ditolak' : 'Perlu Approval';
                   return `
                     <div class="rounded-xl border border-slate-200 overflow-hidden bg-slate-50">
                       <button onclick="state.expandedPlanId = state.expandedPlanId === '${p.id}' ? null : '${p.id}'; render();" class="w-full p-3 text-left flex items-center justify-between gap-2">
-                        <div class="min-w-0">
+                        <div class="min-w-0 flex-1">
                           <div class="text-xs font-bold text-slate-800 break-words">${escapeHtml(p.title)}</div>
                           <div class="text-[11px] text-slate-500">${formatDateID(p.deadline)} • <b class="tabular-nums text-slate-700">${formatRupiah(p.amount)}</b></div>
+                          <div class="text-[10px] text-teal-700 font-medium mt-0.5 break-words">Sumber Dana: ${p.sumberDanaId ? escapeHtml(getAccountLabel(p.sumberDanaId)) : 'Belum dipilih'}</div>
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
-                          ${p.needApproval === 'Iya' ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badge}">${escapeHtml(p.approvalStatus)}</span>` : `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-200 text-slate-600">${escapeHtml(p.status)}</span>`}
+                          ${p.needApproval === 'Iya' ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badge}">${label}</span>` : `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-200 text-slate-600">${escapeHtml(p.status)}</span>`}
                           <i data-lucide="${isExp ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4 text-slate-400"></i>
                         </div>
                       </button>
                       ${isExp ? `
                         <div class="px-3 pb-3 pt-2 border-t border-slate-200 bg-white space-y-2.5">
-                          <div class="text-[11px] text-slate-600">Status Pembayaran: <b>${escapeHtml(p.status)}</b> • Butuh Approval: <b>${escapeHtml(p.needApproval)}</b></div>
+                          <div class="text-[11px] text-slate-600">Status Pembayaran: <b>${escapeHtml(p.status)}</b></div>
                           ${p.needApproval === 'Iya' ? (
-                            p.approvalStatus === 'Menunggu Approval' ? `
-                              <input id="wife-plan-note-${p.id}" maxlength="100" value="${escapeHtml(p.wifeNote || '')}" placeholder="Catatan tambahan (opsional)..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+                            needsDecision ? `
+                              <input id="wife-plan-note-${p.id}" maxlength="120" value="${escapeHtml(p.wifeNote || '')}" placeholder="Catatan tambahan (opsional)..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
                               <div class="grid grid-cols-2 gap-2">
-                                <button onclick="approvePlanByWife('${p.id}','Disetujui')" class="py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Approve</button>
-                                <button onclick="approvePlanByWife('${p.id}','Ditolak')" class="py-2 rounded-xl bg-rose-600 text-white text-xs font-bold">Tolak</button>
+                                <button onclick="decidePlan('${p.id}','Approved')" class="py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Approve</button>
+                                <button onclick="decidePlan('${p.id}','Rejected')" class="py-2 rounded-xl bg-rose-600 text-white text-xs font-bold">Tolak</button>
                               </div>
                             ` : `
-                              <div class="p-2.5 rounded-xl border text-xs space-y-1 ${p.approvalStatus === 'Disetujui' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800'}">
-                                <div class="font-bold">Status Final: ${escapeHtml(p.approvalStatus)}</div>
-                                ${p.wifeNote ? `<p class="text-[11px] break-words">Catatan: "${escapeHtml(p.wifeNote)}"</p>` : ''}
+                              <div class="p-2.5 rounded-xl border text-xs ${p.approvalStatus === 'Approved' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800'}">
+                                <div class="font-bold">Status Final: ${p.approvalStatus === 'Approved' ? 'Disetujui' : 'Ditolak'}</div>
+                                ${p.wifeNote ? `<p class="text-[11px] mt-0.5 break-words">Catatan: "${escapeHtml(p.wifeNote)}"</p>` : ''}
                               </div>
                             `
                           ) : ''}
@@ -1541,43 +1443,41 @@
             `}
           </div>
 
-          <!-- Notes & Checklist (Istri) -->
           <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm space-y-3">
             <h2 class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
               <i data-lucide="message-square-text" class="w-3.5 h-3.5 text-indigo-600"></i> Notes & Checklist untuk Suami
             </h2>
             <form onsubmit="addWifeNote(event)" class="flex gap-2">
-              <input name="noteText" maxlength="100" required placeholder="Tulis pesan untuk suami (maks 100 karakter)..." class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+              <input name="noteText" maxlength="100" required placeholder="Tulis note (maks. 100 karakter)..." class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 text-xs" />
               <button type="submit" class="shrink-0 px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Submit</button>
             </form>
             <div class="space-y-2">
-              ${state.data.notes.length === 0 ? `<p class="text-xs text-slate-400 text-center py-2">Belum ada notes.</p>` : state.data.notes.map(n => `
+              ${state.data.notes.map(n => `
                 <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
                   <div class="flex items-start gap-2">
                     <i data-lucide="${n.checked ? 'check-square' : 'square'}" class="w-4 h-4 mt-0.5 shrink-0 text-${n.checked ? 'emerald' : 'slate'}-400"></i>
                     <p class="text-xs break-words flex-1 ${n.checked ? 'line-through text-slate-400' : 'text-slate-800 font-medium'}">${escapeHtml(n.text)}</p>
                   </div>
-                  ${n.reply ? `<div class="ml-6 text-[11px] text-indigo-700 bg-indigo-50 px-2.5 py-1.5 rounded-lg break-words"><b>Balasan Suami:</b> ${escapeHtml(n.reply)}</div>` : `<div class="ml-6 text-[10px] text-amber-600">Menunggu balasan suami</div>`}
+                  ${n.reply ? `<div class="ml-6 text-[11px] text-indigo-700 bg-indigo-50 px-2.5 py-1.5 rounded-lg break-words"><b>Balasan Suami:</b> ${escapeHtml(n.reply)}</div>` : ''}
                 </div>
               `).join('')}
             </div>
           </div>
 
-          <!-- Tombol Navigasi Terpisah: Dokumen Penting & Penyelesaian Hutang -->
           <div class="space-y-2.5">
             <button onclick="setView('wife-docs')" class="w-full py-3.5 px-4 rounded-2xl bg-indigo-600 text-white text-xs font-bold shadow-lg flex items-center justify-between">
-              <span class="flex items-center gap-2 min-w-0">
-                <i data-lucide="folder-lock" class="w-4 h-4 text-indigo-200 shrink-0"></i>
-                <span class="truncate">Dokumen Penting (Suami & Istri)</span>
+              <span class="flex items-center gap-2">
+                <i data-lucide="folder-lock" class="w-4 h-4 text-indigo-200"></i>
+                <span>Dokumen Penting (Suami & Istri)</span>
               </span>
-              <i data-lucide="chevron-right" class="w-4 h-4 shrink-0"></i>
+              <i data-lucide="chevron-right" class="w-4 h-4"></i>
             </button>
             <button onclick="setView('wife-debts')" class="w-full py-3.5 px-4 rounded-2xl bg-slate-900 text-white text-xs font-bold shadow-lg flex items-center justify-between">
-              <span class="flex items-center gap-2 min-w-0">
-                <i data-lucide="shield-alert" class="w-4 h-4 text-amber-400 shrink-0"></i>
-                <span class="truncate">Detail Penyelesaian Hutang</span>
+              <span class="flex items-center gap-2">
+                <i data-lucide="shield-alert" class="w-4 h-4 text-amber-400"></i>
+                <span>Detail Penyelesaian Hutang</span>
               </span>
-              <i data-lucide="chevron-right" class="w-4 h-4 shrink-0"></i>
+              <i data-lucide="chevron-right" class="w-4 h-4"></i>
             </button>
           </div>
         </main>
@@ -1606,21 +1506,18 @@
             <div class="text-2xl font-extrabold tabular-nums text-amber-400 mt-1 break-words">${formatRupiah(totalDebt)}</div>
           </div>
           <div class="space-y-2.5">
-            ${state.data.debts.length === 0 ? `<p class="text-xs text-slate-400 text-center py-6 bg-white rounded-2xl border">Belum ada data hutang.</p>` : state.data.debts.map(d => {
-              const sBadge = d.status === 'Done' ? 'bg-emerald-100 text-emerald-700' : d.status === 'On Progress' ? 'bg-sky-100 text-sky-700' : 'bg-amber-100 text-amber-700';
-              return `
-                <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm flex items-center justify-between gap-2">
-                  <div class="min-w-0 flex-1">
-                    <div class="flex flex-wrap items-center gap-1.5 mb-0.5">
-                      <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-700">${escapeHtml(d.type)}</span>
-                      <span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${sBadge}">${escapeHtml(d.status)}</span>
-                    </div>
-                    <div class="text-xs font-bold text-slate-800 break-words">${escapeHtml(d.title)}</div>
+            ${state.data.debts.length === 0 ? `<p class="text-xs text-slate-400 text-center py-6 bg-white rounded-2xl border">Belum ada data hutang.</p>` : state.data.debts.map(d => `
+              <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm flex items-center justify-between gap-2">
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-1.5 mb-0.5">
+                    <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-700">${escapeHtml(d.type)}</span>
+                    <span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${d.status === 'Done' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">${escapeHtml(d.status)}</span>
                   </div>
-                  <div class="text-right shrink-0 text-xs font-extrabold text-rose-600 tabular-nums">${formatRupiah(d.amount)}</div>
+                  <div class="text-xs font-bold text-slate-800 break-words">${escapeHtml(d.title)}</div>
                 </div>
-              `;
-            }).join('')}
+                <div class="text-xs font-extrabold text-rose-600 tabular-nums shrink-0">${formatRupiah(d.amount)}</div>
+              </div>
+            `).join('')}
           </div>
           <button onclick="setView('wife')" class="w-full py-3 rounded-xl bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5">
             <i data-lucide="arrow-left" class="w-4 h-4"></i> Kembali ke Dashboard Istri
@@ -1629,9 +1526,6 @@
       `;
     }
 
-    // =========================================================
-    // 9. MAIN RENDER LOOP (Dengan Error Boundary)
-    // =========================================================
     function render() {
       const app = document.getElementById('app');
       if (!app) return;
@@ -1645,11 +1539,13 @@
         if (window.lucide) lucide.createIcons();
       } catch (err) {
         console.error('Render error:', err);
-        app.innerHTML = `<div class="p-6 text-center space-y-3">
-          <h2 class="text-base font-bold text-rose-600">Terjadi Kesalahan Tampilan</h2>
-          <p class="text-xs text-slate-600 break-words">${escapeHtml(err.message || String(err))}</p>
-          <button onclick="resetToDummyData()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Reset Data Contoh</button>
-        </div>`;
+        app.innerHTML = `
+          <div class="p-6 text-center space-y-3">
+            <h2 class="text-base font-bold text-rose-600">Terjadi Kesalahan Tampilan</h2>
+            <p class="text-xs text-slate-600 break-words">${escapeHtml(err.message || String(err))}</p>
+            <button onclick="resetDemoData()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Reset Data Contoh</button>
+          </div>
+        `;
       }
     }
 
